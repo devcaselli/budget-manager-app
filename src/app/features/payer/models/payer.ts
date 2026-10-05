@@ -7,7 +7,17 @@ export interface Payer {
   readonly walletId: string | null;
   readonly subscriptionId: string | null;
   readonly paymentDate: string;
-  readonly amountDue: number;
+  /**
+   * Owner-wide monthly total. Populated only by owner-wide endpoints
+   * (`GET /payers`, `POST /payers`, `PATCH /payers/{id}`); `null` on
+   * `GET /wallets/{walletId}/payers`.
+   */
+  readonly globalValue: number | null;
+  /**
+   * Monthly total exclusive to one wallet. Populated only by
+   * `GET /wallets/{walletId}/payers`; `null` on owner-wide endpoints.
+   */
+  readonly walletValue: number | null;
   readonly activeShareAmount: number;
   readonly currency: string;
   readonly deleted: boolean;

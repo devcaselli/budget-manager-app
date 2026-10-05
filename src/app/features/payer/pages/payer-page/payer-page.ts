@@ -87,9 +87,9 @@ const OBLIGATION_DATE_FORMAT = new Intl.DateTimeFormat('pt-BR', {
 });
 
 /**
- * `activeShareAmount` and `amountDue` are identical by construction today (both derive
+ * `activeShareAmount` and `walletValue` are identical by construction today (both derive
  * from `PayerAmountDue.monthly()` server-side) — the field exists to decouple the
- * contract for when `amountDue` may one day include non-share sources, not because the
+ * contract for when `walletValue` may one day include non-share sources, not because the
  * values diverge yet. Rendering the full badge unconditionally would show the same
  * number twice, which reads as a bug. Victor's decision (2026-07-26, improvement-shares
  * frontend-tasks.md Task 6): render conditionally, and this holds even against the
@@ -101,9 +101,9 @@ export type ShareBadgeState =
   | { readonly kind: 'all' }
   | { readonly kind: 'partial'; readonly amount: number };
 
-export function shareBadgeState(activeShareAmount: number, amountDue: number): ShareBadgeState {
+export function shareBadgeState(activeShareAmount: number, walletValue: number): ShareBadgeState {
   if (activeShareAmount === 0) return { kind: 'none' };
-  if (activeShareAmount === amountDue) return { kind: 'all' };
+  if (activeShareAmount === walletValue) return { kind: 'all' };
   return { kind: 'partial', amount: activeShareAmount };
 }
 
@@ -158,7 +158,7 @@ export class PayerPage {
    * "All" (id === null) and single-payer states.
    */
   protected readonly totalAmountDue = computed(() =>
-    this.filteredPayers().reduce((sum, p) => sum + p.amountDue, 0),
+    this.filteredPayers().reduce((sum, p) => sum + (p.walletValue ?? 0), 0),
   );
 
   protected readonly nextPaymentDate = computed(() => {
@@ -253,7 +253,7 @@ export class PayerPage {
   }
 
   protected shareBadge(payer: Payer): ShareBadgeState {
-    return shareBadgeState(payer.activeShareAmount, payer.amountDue);
+    return shareBadgeState(payer.activeShareAmount, payer.walletValue ?? 0);
   }
 
   protected formatDate(iso: string): string {

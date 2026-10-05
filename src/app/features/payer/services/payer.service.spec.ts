@@ -13,7 +13,8 @@ function makePayer(overrides: Partial<Payer> = {}): Payer {
     walletId: 'wallet-1',
     subscriptionId: null,
     paymentDate: '2026-05-01',
-    amountDue: 100,
+    globalValue: null,
+    walletValue: 100,
     activeShareAmount: 100,
     currency: 'BRL',
     deleted: false,
@@ -77,9 +78,9 @@ describe('PayerService', () => {
     expect(reqOld.cancelled).toBe(true);
     const reqNew = httpMock.expectOne('/api/wallets/wallet-new/payers');
 
-    reqNew.flush([makePayer({ id: 'payer-new', amountDue: 250 })]);
+    reqNew.flush([makePayer({ id: 'payer-new', walletValue: 250 })]);
 
-    expect(emitted.at(-1)).toEqual([makePayer({ id: 'payer-new', amountDue: 250 })]);
+    expect(emitted.at(-1)).toEqual([makePayer({ id: 'payer-new', walletValue: 250 })]);
   });
 
   it('sets error$ when loading fails', () => {
@@ -108,6 +109,25 @@ describe('PayerService', () => {
     expect(result).toEqual(created);
   });
 
+  // POST /payers answers owner-wide (walletValue null). A brand-new payer has no
+  // shares, so the wallet-scoped row must land with zeroed wallet figures.
+  it('appends a created payer with zeroed wallet figures', () => {
+    service.loadByWalletId('wallet-1');
+    httpMock.expectOne('/api/wallets/wallet-1/payers').flush([]);
+
+    const emitted: (readonly Payer[])[] = [];
+    service.payers$.subscribe((v) => emitted.push(v));
+
+    service.save({ name: 'Bob', type: 'STANDING', paymentDate: '2026-05-01' }).subscribe();
+    httpMock
+      .expectOne('/api/payers')
+      .flush(makePayer({ id: 'payer-2', globalValue: 0, walletValue: null, activeShareAmount: 0 }));
+
+    expect(emitted.at(-1)).toEqual([
+      makePayer({ id: 'payer-2', globalValue: 0, walletValue: 0, activeShareAmount: 0 }),
+    ]);
+  });
+
   it('replaces the patched payer in payers$', () => {
     const original = makePayer({ id: 'payer-1', name: 'Alice' });
     service.loadByWalletId('wallet-1');
@@ -121,6 +141,27 @@ describe('PayerService', () => {
     httpMock.expectOne('/api/payers/payer-1').flush(updated);
 
     expect(emitted.at(-1)).toEqual([updated]);
+  });
+
+  // PATCH /payers/{id} answers owner-wide: walletValue null and activeShareAmount
+  // summed across every wallet. The wallet-scoped figures already on screen must
+  // survive, or the row's total drops to 0 and the share badge flips to "partial".
+  it('keeps the wallet-scoped figures when the owner-wide PATCH response replaces the row', () => {
+    const original = makePayer({ id: 'payer-1', name: 'Alice', walletValue: 100, activeShareAmount: 100 });
+    service.loadByWalletId('wallet-1');
+    httpMock.expectOne('/api/wallets/wallet-1/payers').flush([original]);
+
+    const emitted: (readonly Payer[])[] = [];
+    service.payers$.subscribe((v) => emitted.push(v));
+
+    service.patch('payer-1', { name: 'Alicia' }).subscribe();
+    httpMock
+      .expectOne('/api/payers/payer-1')
+      .flush(makePayer({ id: 'payer-1', name: 'Alicia', globalValue: 999, walletValue: null, activeShareAmount: 999 }));
+
+    expect(emitted.at(-1)).toEqual([
+      makePayer({ id: 'payer-1', name: 'Alicia', globalValue: 999, walletValue: 100, activeShareAmount: 100 }),
+    ]);
   });
 
   it('removes a deleted payer from payers$', () => {

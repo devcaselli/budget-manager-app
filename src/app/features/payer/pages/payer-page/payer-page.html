@@ -72,7 +72,7 @@
         >
           <span class="payer-card-name">{{ payer.name }}</span>
           <span class="payer-card-badge">{{ typeLabel(payer.type) }}</span>
-          <span class="payer-card-amount ew-blur">{{ payer.amountDue | brlCurrency }}</span>
+          <span class="payer-card-amount ew-blur">{{ payer.walletValue ?? 0 | brlCurrency }}</span>
           @let cardShare = shareBadge(payer);
           @if (cardShare.kind === 'all') {
             <span class="pc-share-badge"><span class="pc-share-dot"></span>all from active shares</span>
@@ -126,7 +126,7 @@
               <small>payment date</small>
             </div>
             <div class="payer-alloc-nums">
-              <b class="ew-blur">{{ payer.amountDue | brlCurrency }}</b>
+              <b class="ew-blur">{{ payer.walletValue ?? 0 | brlCurrency }}</b>
               <small>{{ payer.currency }}</small>
               @let rowShare = shareBadge(payer);
               @if (rowShare.kind === 'all') {

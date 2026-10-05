@@ -16,6 +16,17 @@ import {
 import { environment } from '@environments/environment';
 import { CreatePayerRequest, Payer, PatchPayerRequest } from '../models/payer';
 
+/**
+ * `payersSubject` holds the wallet-scoped list (`GET /wallets/{walletId}/payers`),
+ * but `POST`/`PATCH /payers` answer owner-wide: `walletValue` is `null` and
+ * `activeShareAmount` sums every wallet. Editing a payer's name/date/type never
+ * changes its shares, so the wallet figures already on screen stay authoritative —
+ * keep them instead of letting the owner-wide response zero the row and flip the badge.
+ */
+function withWalletFigures(updated: Payer, previous: Payer): Payer {
+  return { ...updated, walletValue: previous.walletValue, activeShareAmount: previous.activeShareAmount };
+}
+
 @Injectable({ providedIn: 'root' })
 export class PayerService {
   private readonly http = inject(HttpClient);
@@ -43,7 +54,7 @@ export class PayerService {
      * previous in-flight request. Switching wallets (= switching "month" in
      * this app) fast enough that the OLD wallet's GET resolves AFTER the NEW
      * wallet's GET let the stale response win the race and silently overwrite
-     * `payersSubject` with the previous month's `amountDue` values — the
+     * `payersSubject` with the previous month's `walletValue` values — the
      * header (and list) would show "the last" total instead of the one for
      * the currently selected wallet. `switchMap` cancels the previous
      * request's subscription the instant a new `walletId` comes in, so only
@@ -92,7 +103,8 @@ export class PayerService {
         tap({
           next: (created) => {
             const current = this.payersSubject.getValue();
-            this.payersSubject.next([...current, created]);
+            // A brand-new payer has no shares yet, so its wallet-scoped figures are zero.
+            this.payersSubject.next([...current, { ...created, walletValue: 0, activeShareAmount: 0 }]);
           },
           error: () => this.errorSubject.next('Não foi possível criar o payer.'),
         }),
@@ -120,7 +132,7 @@ export class PayerService {
         tap({
           next: (updated) => {
             const current = this.payersSubject.getValue();
-            this.payersSubject.next(current.map((p) => (p.id === id ? updated : p)));
+            this.payersSubject.next(current.map((p) => (p.id === id ? withWalletFigures(updated, p) : p)));
           },
           error: () => this.errorSubject.next('Não foi possível atualizar o payer.'),
         }),

@@ -19,7 +19,7 @@ export interface ShareQuota {
   readonly amount: number;
   /** Periodic (monthly) amount for this quota — what the payer actually owes this
    *  month. Used by the Obligations panel (PayerPage), which must match the same
-   *  monthly figure as the page's top-level `activeShareAmount`/`amountDue` totals. */
+   *  monthly figure as the page's top-level `activeShareAmount`/`walletValue` totals. */
   readonly monthlyAmount: number;
   readonly paymentIds: readonly string[];
 }

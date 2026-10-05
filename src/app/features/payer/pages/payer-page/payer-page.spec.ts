@@ -15,7 +15,7 @@ import { PayerPage, shareBadgeState } from './payer-page';
 
 // ── Task 6 (improvement-shares/frontend-tasks.md): activeShareAmount badge ──────
 // Conditional rendering — Victor's decision (2026-07-26), prevails over the design
-// brief: activeShareAmount and amountDue are identical by construction today (same
+// brief: activeShareAmount and walletValue are identical by construction today (same
 // server-side source, PayerAmountDue.monthly()), so the badge must never repeat the
 // same number twice.
 
@@ -27,7 +27,8 @@ function makePayer(overrides: Partial<Payer> = {}): Payer {
     walletId: 'wallet-1',
     subscriptionId: null,
     paymentDate: '2026-05-01',
-    amountDue: 100,
+    globalValue: null,
+    walletValue: 100,
     activeShareAmount: 100,
     currency: 'BRL',
     deleted: false,
@@ -85,11 +86,11 @@ describe('shareBadgeState (pure helper)', () => {
     expect(shareBadgeState(0, 100)).toEqual({ kind: 'none' });
   });
 
-  it('returns "all" when activeShareAmount equals amountDue', () => {
+  it('returns "all" when activeShareAmount equals walletValue', () => {
     expect(shareBadgeState(100, 100)).toEqual({ kind: 'all' });
   });
 
-  it('returns "partial" with the amount when activeShareAmount diverges from amountDue', () => {
+  it('returns "partial" with the amount when activeShareAmount diverges from walletValue', () => {
     expect(shareBadgeState(40, 100)).toEqual({ kind: 'partial', amount: 40 });
   });
 });
@@ -131,8 +132,8 @@ describe('PayerPage — activeShareAmount badge', () => {
     expect(badge).toBeNull();
   });
 
-  it('renders the qualifier label without repeating the value when activeShareAmount equals amountDue', () => {
-    payerService.payers$.next([makePayer({ amountDue: 250, activeShareAmount: 250 })]);
+  it('renders the qualifier label without repeating the value when activeShareAmount equals walletValue', () => {
+    payerService.payers$.next([makePayer({ walletValue: 250, activeShareAmount: 250 })]);
     fixture.detectChanges();
 
     const badge: HTMLElement | null = fixture.nativeElement.querySelector(
@@ -141,8 +142,8 @@ describe('PayerPage — activeShareAmount badge', () => {
     expect(badge?.textContent?.trim()).toBe('all from active shares');
   });
 
-  it('renders the full badge with the value when activeShareAmount diverges from amountDue', () => {
-    payerService.payers$.next([makePayer({ amountDue: 250, activeShareAmount: 100 })]);
+  it('renders the full badge with the value when activeShareAmount diverges from walletValue', () => {
+    payerService.payers$.next([makePayer({ walletValue: 250, activeShareAmount: 100 })]);
     fixture.detectChanges();
 
     const badge: HTMLElement | null = fixture.nativeElement.querySelector(
@@ -153,7 +154,7 @@ describe('PayerPage — activeShareAmount badge', () => {
   });
 
   it('exposes the same conditional badge on the selector-strip card', () => {
-    payerService.payers$.next([makePayer({ amountDue: 250, activeShareAmount: 250 })]);
+    payerService.payers$.next([makePayer({ walletValue: 250, activeShareAmount: 250 })]);
     fixture.detectChanges();
 
     const badge: HTMLElement | null = fixture.nativeElement.querySelector(
@@ -206,8 +207,8 @@ describe('PayerPage — totalAmountDue follows the selected payer filter', () =>
     fixture.detectChanges();
 
     payerService.payers$.next([
-      makePayer({ id: 'payer-1', name: 'Alice', amountDue: 100 }),
-      makePayer({ id: 'payer-2', name: 'Bob', amountDue: 250 }),
+      makePayer({ id: 'payer-1', name: 'Alice', walletValue: 100 }),
+      makePayer({ id: 'payer-2', name: 'Bob', walletValue: 250 }),
     ]);
     fixture.detectChanges();
   });
