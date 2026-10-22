@@ -175,6 +175,21 @@ export class WalletService {
     );
   }
 
+  /**
+   * Applies a wallet returned by a PATCH to the cached list and, when it is the selected
+   * wallet, to the selection. Deliberately bypasses `syncSelectedWallet`, which re-selects
+   * the favorite and would move the selection off the wallet that was just changed.
+   */
+  applyUpdatedWallet(wallet: Wallet): void {
+    this.walletsSubject.next(
+      this.walletsSubject.getValue().map((current) => (current.id === wallet.id ? wallet : current)),
+    );
+
+    if (this.selectedWalletSubject.getValue()?.id === wallet.id) {
+      this.selectedWalletSubject.next(wallet);
+    }
+  }
+
   loadWallets(): void {
     this.loadWalletsTrigger$.next();
   }

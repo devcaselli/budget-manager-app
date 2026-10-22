@@ -72,6 +72,7 @@ function isProblemDetail(value: unknown): value is ProblemDetail {
  * Confirm + advance orchestration for the forward wallet phase transitions
  * (CLOSED → REVIEW, REVIEW → COMPLETED), shared by the wallet page and the shell banner.
  * Every stream here is one-shot (dialog close, single PATCH), so nothing outlives the call.
+ * A wallet is marked in-flight from the moment its dialog opens until the stream ends.
  */
 @Injectable({ providedIn: 'root' })
 export class WalletPhaseActionsService {
@@ -84,6 +85,7 @@ export class WalletPhaseActionsService {
     const transition = nextWalletTransition(walletPhaseOf(wallet));
     if (!transition || this.inFlightWalletIds.has(wallet.id)) return;
 
+    this.inFlightWalletIds.add(wallet.id);
     this.dialog
       .open<WalletConfirmDialogComponent, WalletConfirmDialogData, boolean>(
         WalletConfirmDialogComponent,
@@ -97,16 +99,12 @@ export class WalletPhaseActionsService {
       .pipe(
         take(1),
         filter((confirmed): confirmed is true => confirmed === true),
-        switchMap(() => {
-          this.inFlightWalletIds.add(wallet.id);
-          return this.walletService
-            .advancePhase(wallet.id, transition)
-            .pipe(finalize(() => this.inFlightWalletIds.delete(wallet.id)));
-        }),
+        switchMap(() => this.walletService.advancePhase(wallet.id, transition)),
+        finalize(() => this.inFlightWalletIds.delete(wallet.id)),
       )
       .subscribe({
-        next: () => {
-          this.walletService.loadWallets();
+        next: (updated) => {
+          this.walletService.applyUpdatedWallet(updated);
           this.toast.show(SUCCESS_MESSAGE[transition.target]);
         },
         error: (error: unknown) =>

@@ -24,6 +24,7 @@ class WalletServiceMock {
   readonly error$ = this.errorSubject.asObservable();
 
   loadWallets = vi.fn<() => void>();
+  applyUpdatedWallet = vi.fn<(wallet: Wallet) => void>();
   selectWallet = vi.fn<(wallet: Wallet) => void>();
   create = vi.fn<(request: CreateWalletRequest) => Observable<Wallet>>();
   patch = vi.fn<(id: string, request: PatchWalletRequest) => Observable<Wallet>>();
@@ -202,7 +203,8 @@ describe('WalletPage', () => {
       closed: true,
       closedDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });
-    expect(service.loadWallets).toHaveBeenCalled();
+    expect(service.applyUpdatedWallet).toHaveBeenCalledWith({ ...wallet, state: 'REVIEW', closed: true });
+    expect(service.loadWallets).not.toHaveBeenCalled();
   });
 
   it('should not patch the wallet when the review dialog is cancelled', () => {
@@ -220,7 +222,7 @@ describe('WalletPage', () => {
 
     expect(dialog.open).toHaveBeenCalled();
     expect(service.patch).not.toHaveBeenCalled();
-    expect(service.loadWallets).not.toHaveBeenCalled();
+    expect(service.applyUpdatedWallet).not.toHaveBeenCalled();
   });
 
   it('should expose an error state when sending a wallet to review fails', () => {
@@ -263,7 +265,8 @@ describe('WalletPage', () => {
 
     expect(dialog.open).toHaveBeenCalled();
     expect(service.promoteToProduction).toHaveBeenCalledWith(previewWallet.id);
-    expect(service.loadWallets).toHaveBeenCalled();
+    expect(service.applyUpdatedWallet).toHaveBeenCalledWith({ ...previewWallet, state: 'PRODUCTION' });
+    expect(service.loadWallets).not.toHaveBeenCalled();
   });
 
   it('should not promote the wallet when the promote dialog is cancelled', () => {

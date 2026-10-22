@@ -31,6 +31,7 @@ describe('WalletPhaseActionsService', () => {
   let walletService: {
     advancePhase: ReturnType<typeof vi.fn>;
     loadWallets: ReturnType<typeof vi.fn>;
+    applyUpdatedWallet: ReturnType<typeof vi.fn>;
   };
   let toast: { show: ReturnType<typeof vi.fn> };
 
@@ -40,7 +41,7 @@ describe('WalletPhaseActionsService', () => {
 
   beforeEach(() => {
     dialog = { open: vi.fn() };
-    walletService = { advancePhase: vi.fn(), loadWallets: vi.fn() };
+    walletService = { advancePhase: vi.fn(), loadWallets: vi.fn(), applyUpdatedWallet: vi.fn() };
     toast = { show: vi.fn() };
 
     TestBed.configureTestingModule({
@@ -71,10 +72,10 @@ describe('WalletPhaseActionsService', () => {
 
     expect(dialog.open).toHaveBeenCalledTimes(1);
     expect(walletService.advancePhase).not.toHaveBeenCalled();
-    expect(walletService.loadWallets).not.toHaveBeenCalled();
+    expect(walletService.applyUpdatedWallet).not.toHaveBeenCalled();
   });
 
-  it('moves a CLOSED wallet to review, reloads the list and toasts on confirm', () => {
+  it('moves a CLOSED wallet to review, applies the PATCH response and toasts on confirm', () => {
     answerDialog(true);
     walletService.advancePhase.mockReturnValue(of(reviewWallet));
 
@@ -84,7 +85,8 @@ describe('WalletPhaseActionsService', () => {
       target: 'REVIEW',
       request: { state: 'REVIEW' },
     });
-    expect(walletService.loadWallets).toHaveBeenCalledTimes(1);
+    expect(walletService.applyUpdatedWallet).toHaveBeenCalledWith(reviewWallet);
+    expect(walletService.loadWallets).not.toHaveBeenCalled();
     expect(toast.show).toHaveBeenCalledWith('Wallet moved to review.');
   });
 
@@ -127,7 +129,7 @@ describe('WalletPhaseActionsService', () => {
     service.requestAdvance(closedWallet);
 
     expect(toast.show).toHaveBeenCalledWith('a closed wallet cannot be reopened');
-    expect(walletService.loadWallets).not.toHaveBeenCalled();
+    expect(walletService.applyUpdatedWallet).not.toHaveBeenCalled();
   });
 
   it('toasts the generic message when the error carries no problem detail', () => {
@@ -141,7 +143,25 @@ describe('WalletPhaseActionsService', () => {
     expect(toast.show).toHaveBeenCalledWith('Could not complete the wallet.');
   });
 
-  it('ignores a second request for the same wallet while its PATCH is in flight', () => {
+  it('opens only one dialog for two rapid requests on the same wallet', () => {
+    dialog.open.mockReturnValue({ afterClosed: () => new Subject<boolean>() });
+
+    service.requestAdvance(closedWallet);
+    service.requestAdvance(closedWallet);
+
+    expect(dialog.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows a new request after the dialog is closed without confirming', () => {
+    answerDialog(false);
+
+    service.requestAdvance(closedWallet);
+    service.requestAdvance(closedWallet);
+
+    expect(dialog.open).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a request while the PATCH is in flight and allows one after it settles', () => {
     const pending = new Subject<Wallet>();
     answerDialog(true);
     walletService.advancePhase.mockReturnValue(pending);
@@ -153,6 +173,16 @@ describe('WalletPhaseActionsService', () => {
 
     pending.next(reviewWallet);
     pending.complete();
+    service.requestAdvance(closedWallet);
+
+    expect(dialog.open).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows a new request after the PATCH fails', () => {
+    answerDialog(true);
+    walletService.advancePhase.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 422 })));
+
+    service.requestAdvance(closedWallet);
     service.requestAdvance(closedWallet);
 
     expect(dialog.open).toHaveBeenCalledTimes(2);

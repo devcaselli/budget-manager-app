@@ -1,6 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { BehaviorSubject } from 'rxjs';
+
+import { PreferencesService } from '@core/services/preferences.service';
 
 import { CreateWalletRequest, Wallet } from '../models/wallet';
 import { WalletService } from './wallet.service';
@@ -436,6 +439,57 @@ describe('WalletService', () => {
     request.flush({ detail: 'x' }, { status: 422, statusText: 'Unprocessable Entity' });
 
     expect(errors.at(-1)).toBe(message);
+  });
+
+  describe('applyUpdatedWallet', () => {
+    const other: Wallet = { ...baseWallet, id: 'wallet-2', description: 'Maio 2026' };
+    const advanced: Wallet = { ...baseWallet, state: 'REVIEW' };
+
+    function seed(wallets: Wallet[], selected: Wallet | null): void {
+      (service as unknown as { walletsSubject: BehaviorSubject<readonly Wallet[]> }).walletsSubject.next(wallets);
+      (service as unknown as { selectedWalletSubject: BehaviorSubject<Wallet | null> }).selectedWalletSubject.next(selected);
+    }
+
+    function snapshot(): { wallets: readonly Wallet[]; selected: Wallet | null } {
+      let wallets: readonly Wallet[] = [];
+      let selected: Wallet | null = null;
+      service.wallets$.subscribe((value) => (wallets = value)).unsubscribe();
+      service.selectedWallet$.subscribe((value) => (selected = value)).unsubscribe();
+      return { wallets, selected };
+    }
+
+    it('replaces the wallet by id and preserves the list order', () => {
+      seed([other, baseWallet], null);
+
+      service.applyUpdatedWallet(advanced);
+
+      expect(snapshot().wallets).toEqual([other, advanced]);
+    });
+
+    it('updates the selection when the selected wallet is the updated one', () => {
+      seed([baseWallet, other], baseWallet);
+
+      service.applyUpdatedWallet(advanced);
+
+      expect(snapshot().selected).toEqual(advanced);
+    });
+
+    it('leaves the selection untouched when another wallet is selected', () => {
+      seed([baseWallet, other], other);
+
+      service.applyUpdatedWallet(advanced);
+
+      expect(snapshot().selected).toBe(other);
+    });
+
+    it('keeps a non-favorite selected wallet selected (does not re-run the favorite sync)', () => {
+      TestBed.inject(PreferencesService).favoriteWalletId.set(other.id);
+      seed([baseWallet, other], baseWallet);
+
+      service.applyUpdatedWallet(advanced);
+
+      expect(snapshot().selected?.id).toBe(baseWallet.id);
+    });
   });
 
   it('should promote a wallet to production via PATCH /api/wallets/:id', () => {

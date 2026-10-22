@@ -115,7 +115,7 @@ export class WalletPage {
       .patch(id, { state: 'REVIEW', closed: true, closedDate })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => this.walletService.loadWallets(),
+        next: (updated) => this.walletService.applyUpdatedWallet(updated),
         error: () => undefined,
       });
   }
@@ -125,7 +125,7 @@ export class WalletPage {
       .promoteToProduction(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => this.walletService.loadWallets(),
+        next: (updated) => this.walletService.applyUpdatedWallet(updated),
         error: () => undefined,
       });
   }
