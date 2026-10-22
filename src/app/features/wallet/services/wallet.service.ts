@@ -17,7 +17,13 @@ import { LoadingCounter } from '@core/state/loading-counter';
 import { PreferencesService } from '@core/services/preferences.service';
 
 import { CreateWalletRequest, PatchWalletRequest, Wallet } from '../models/wallet';
+import { WalletTransition } from '../models/wallet-phase';
 import { Payer } from '@features/payer/models/payer';
+
+const ADVANCE_ERROR_MESSAGE: Readonly<Record<WalletTransition['target'], string>> = {
+  REVIEW: 'Não foi possível mover a wallet para revisão.',
+  COMPLETED: 'Não foi possível concluir a wallet.',
+};
 
 @Injectable({
   providedIn: 'root',
@@ -157,12 +163,8 @@ export class WalletService {
     return subject.asObservable();
   }
 
-  reopen(id: string): Observable<Wallet> {
-    return this.patch(
-      id,
-      { closed: false, closedDate: null },
-      'Não foi possível reabrir a wallet.',
-    );
+  advancePhase(id: string, transition: WalletTransition): Observable<Wallet> {
+    return this.patch(id, transition.request, ADVANCE_ERROR_MESSAGE[transition.target]);
   }
 
   promoteToProduction(id: string): Observable<Wallet> {

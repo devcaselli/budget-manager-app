@@ -757,6 +757,8 @@ body.ew-privacy {
   &--paid    { color: var(--ok-text); }
   &--open    { color: var(--warn-text); }
   &--active  { color: var(--ew-teal); }
+  &--closed  { color: var(--warn-text); background: var(--warn-bg); }
+  &--done    { color: var(--ew-ink-3); }
 }
 
 // ── Allocation row ────────────────────────────────────────────────────────────

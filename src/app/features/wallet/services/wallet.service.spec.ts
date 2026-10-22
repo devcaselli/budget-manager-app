@@ -5,6 +5,18 @@ import { TestBed } from '@angular/core/testing';
 import { CreateWalletRequest, Wallet } from '../models/wallet';
 import { WalletService } from './wallet.service';
 
+const baseWallet: Wallet = {
+  id: 'wallet-1',
+  description: 'Abril 2026',
+  budget: 5000,
+  remaining: 3200,
+  startDate: '2026-04-01',
+  closedDate: '2026-04-30',
+  closed: true,
+  effectiveMonth: '2026-04',
+  state: 'PRODUCTION',
+};
+
 describe('WalletService', () => {
   let service: WalletService;
   let httpMock: HttpTestingController;
@@ -396,37 +408,34 @@ describe('WalletService', () => {
     expect(errors.at(-1)).toBe('Não foi possível atualizar a wallet.');
   });
 
-  it('should reopen a wallet via PATCH /api/wallets/:id', () => {
-    const wallet: Wallet = {
-      id: 'wallet-1',
-      description: 'Abril 2026',
-      budget: 5000,
-      remaining: 3200,
-      startDate: '2026-04-01',
-      closedDate: null,
-      closed: false,
-      effectiveMonth: '2026-04',
-      state: 'PRODUCTION',
-    };
+  it.each(['REVIEW', 'COMPLETED'] as const)('should advance a wallet to %s with a state-only PATCH', (target) => {
+    const updated: Wallet = { ...baseWallet, state: target };
 
-    service.reopen(wallet.id).subscribe((result) => expect(result).toEqual(wallet));
+    service
+      .advancePhase(baseWallet.id, { target, request: { state: target } })
+      .subscribe((result) => expect(result).toEqual(updated));
 
     const request = httpMock.expectOne('/api/wallets/wallet-1');
     expect(request.request.method).toBe('PATCH');
-    expect(request.request.body).toEqual({ closed: false, closedDate: null });
-    request.flush(wallet);
+    expect(request.request.body).toEqual({ state: target });
+    request.flush(updated);
   });
 
-  it('should set error$ when reopen fails', () => {
+  it.each([
+    ['REVIEW', 'Não foi possível mover a wallet para revisão.'],
+    ['COMPLETED', 'Não foi possível concluir a wallet.'],
+  ] as const)('should set error$ when advancing to %s fails', (target, message) => {
     const errors: (string | null)[] = [];
 
     service.error$.subscribe((value) => errors.push(value));
-    service.reopen('wallet-1').subscribe({ error: () => undefined });
+    service
+      .advancePhase('wallet-1', { target, request: { state: target } })
+      .subscribe({ error: () => undefined });
 
     const request = httpMock.expectOne('/api/wallets/wallet-1');
-    request.flush({ message: 'Internal server error' }, { status: 500, statusText: 'Server Error' });
+    request.flush({ detail: 'x' }, { status: 422, statusText: 'Unprocessable Entity' });
 
-    expect(errors.at(-1)).toBe('Não foi possível reabrir a wallet.');
+    expect(errors.at(-1)).toBe(message);
   });
 
   it('should promote a wallet to production via PATCH /api/wallets/:id', () => {
