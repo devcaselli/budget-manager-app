@@ -102,9 +102,19 @@
 }
 
 .isd__actions {
+  display: flex;
   gap: 10px;
   padding: 18px 28px 24px;
   border-top: 1px solid var(--ew-line);
+
+  // Design (2026-09-18 screenshot): the primary action spans the remaining footer
+  // width instead of hugging its own text — Cancel stays content-width, primary
+  // flexes to fill (`mat-dialog-actions[align="end"]`'s own layout only packs both
+  // to the right, it doesn't stretch either one).
+  .ew-btn--primary {
+    flex: 1;
+    justify-content: center;
+  }
 }
 
 .ew-btn {
@@ -162,7 +172,9 @@
 // ── Progress bar ─────────────────────────────────────────────────────────
 
 .isd__progress {
-  padding: 0 28px 18px;
+  // Design (2026-09-18 screenshot): the track sits ~22px below the header's bottom
+  // border, not flush against it — `padding-top: 0` left zero breathing room live.
+  padding: 22px 28px 18px;
 }
 
 // D11: three independent segments (design: `flex:1;height:3px`, 6px apart), each filled

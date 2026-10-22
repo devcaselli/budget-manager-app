@@ -277,6 +277,18 @@
       </div>
     }
 
+    <!-- Import-pending banner (2026-09-17 redesign: sync trigger + badge live globally
+         in the topbar area, not scoped to the Expenses page) -->
+    @if (showImportBanner()) {
+      <app-import-pending-banner
+        [pendingCount]="pendingReviewCount()"
+        [skipped]="lastSyncReport()?.skipped ?? null"
+        [errors]="lastSyncReport()?.errors ?? null"
+        (later)="dismissImportBanner()"
+        (review)="openPendingReviewDialog()"
+      />
+    }
+
     <!-- Page content -->
     <main class="ew-content" [class.ew-content--centered]="prefs.centeredLayout()" role="main">
       <router-outlet />

@@ -3,12 +3,12 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 14px;
-  border-bottom: 1px solid var(--ew-line);
+  border-bottom: 1px solid var(--ew-line-soft);
 
   &[mat-dialog-title] {
     margin: 0;
     display: flex;
-    padding: 26px 28px 18px;
+    padding: 20px 22px 16px; // design ref L510
 
     // `[mat-dialog-title]` also carries Material's own global `.mat-mdc-dialog-title`
     // class at the same (0,1,0) specificity as this component's base `display: flex` —
@@ -30,17 +30,11 @@
   letter-spacing: -0.015em;
   font-weight: 500;
   color: var(--ew-ink);
-
-  em {
-    font-style: italic;
-    color: var(--ew-ink-2);
-    font-weight: 300;
-  }
 }
 
 .payment-dialog__subtitle {
-  // Typographic audit: design modal sub is mono 9.5px/.14em.
-  margin: 8px 0 0;
+  // Typographic audit: design modal sub is mono 9.5px/.14em, margin 5px 0 0 (design L513).
+  margin: 5px 0 0;
   font-family: var(--ew-mono);
   font-size: 9.5px;
   color: var(--ew-ink-3);
@@ -48,27 +42,61 @@
   letter-spacing: 0.14em;
 }
 
+// Square 38×38 close button — same chrome as expense-create-dialog's `.ecd-close`
+// (design's `panelStyle` close control, not a bare circular icon-button).
 .payment-dialog__close {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: 1px solid var(--ew-line-2);
-  background: transparent;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border-radius: 11px;
+  border: 1px solid var(--ew-line);
+  background: var(--ew-panel);
   color: var(--ew-ink-2);
   display: grid;
   place-items: center;
   cursor: pointer;
-  flex: 0 0 34px;
-  font-size: 18px;
+  font-size: 16px;
+  line-height: 1;
+  transition: background 0.15s;
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
 
   &:hover {
+    background: var(--ew-panel-2);
     color: var(--ew-ink);
-    border-color: var(--ew-ink-3);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ew-acc);
+    outline-offset: 2px;
   }
 }
 
+// Design ref L520: modal body is `padding:20px 22px`. Design's `isPay` branch
+// (L618) wraps the balance banner + form fields together in ONE flex column
+// with `gap:16px` — the balance banner is a flow sibling of the form, not
+// nested inside it, so the 16px rhythm has to live on this shared parent
+// rather than on `.payment-dialog__form` alone (that duplicated the gap and
+// left the banner un-spaced from the form below it).
 .payment-dialog__body {
-  padding: 24px 28px;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  // Material's own `.mat-mdc-dialog-title + .mat-mdc-dialog-content` global rule
+  // (3-class selector, specificity 0,3,0) forces `padding-top:0`, beating this
+  // component's plain `.payment-dialog__body[_ngcontent]` (0,2,0) and silently
+  // collapsing the design's `padding:20px 22px` top inset to 0 — confirmed via
+  // live computed-style inspection (rendered `padding` was `0px 22px 20px`,
+  // not the `20px 22px` in source). `!important` is the only reliable way to
+  // beat a global Material rule from component-scoped (ViewEncapsulation)
+  // styles without reaching for `::ng-deep`.
+  padding-top: 20px !important;
 
   // Typographic audit: design puts the modal field labels at mono 9px/.15em
   // (the shared .ew-field base is 10px/.2em, kept for its 20+ out-of-scope
@@ -80,64 +108,67 @@
   }
 }
 
-// P2-4 (post-epic-audit): "Remaining balance" banner (design ~L619-622).
+// P2-4 (post-epic-audit): "Remaining balance" banner (design L619-622: plain
+// sans 13.5px label + mono 18px value, both --accent-deep — not a muted mono
+// eyebrow caption).
 .payment-dialog__balance {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 14px 16px;
-  margin-bottom: 20px;
   border-radius: 12px;
-  background: var(--accent-soft);
+  background: var(--ew-acc-soft);
 }
 
 .payment-dialog__balance-label {
-  font-family: var(--ew-mono);
-  font-size: 10px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--ew-ink-3);
+  font-family: var(--ew-sans);
+  font-size: 13.5px;
+  color: var(--ew-acc-deep);
 }
 
 .payment-dialog__balance-value {
   font-family: var(--ew-mono);
   font-size: 18px;
-  font-weight: 500;
   color: var(--ew-acc-deep);
   font-variant-numeric: tabular-nums;
 }
 
-// P2-4: value-shortcut chips (design ~L636-640).
+// P2-4: value-shortcut chips (design L637-640) — natural-width pills that wrap,
+// not equal-width stretch. No margin-bottom of its own — spacing to the next
+// field comes from the parent `.payment-dialog__form` grid gap.
 .payment-dialog__chips {
   display: flex;
   gap: 8px;
-  margin-bottom: 4px;
+  flex-wrap: wrap;
 }
 
 .payment-dialog__chip {
-  flex: 1;
-  padding: 8px 12px;
-  border-radius: 99px;
-  border: 1px solid var(--ew-line-2);
-  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--ew-line);
+  background: var(--ew-panel);
   color: var(--ew-ink-2);
   font-family: var(--ew-sans);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 12.5px;
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
 
   &:hover {
     border-color: var(--ew-acc);
-    color: var(--ew-ink);
+    color: var(--ew-acc-deep);
     background: var(--ew-acc-soft);
   }
 }
 
+// Design ref L618: fields inside `isPay` use `gap:16px`, same rhythm as the
+// shared parent — kept consistent instead of the old mismatched 20px.
 .payment-dialog__form {
   display: grid;
-  gap: 20px;
+  gap: 16px;
   min-width: min(26rem, calc(100vw - 4rem));
 }
 
@@ -150,50 +181,69 @@
   text-transform: uppercase;
 }
 
+// Footer — design ref L802-807: a tinted action bar (`--surface-2`) with
+// Cancel at natural width and the primary CTA taking the remaining space
+// (`flex:1`), same shape as expense-create-dialog's `.ecd-actions`. The old
+// pill-shaped buttons (`border-radius:99px`, no background, `9px 16px`
+// padding) didn't match the design's flat `height:46px`/`border-radius:11px`
+// action-bar buttons at all.
 .payment-dialog__actions {
+  display: flex;
+  align-items: center;
   gap: 10px;
-  padding: 18px 28px 24px;
-  border-top: 1px solid var(--ew-line);
+  padding: 16px 22px;
+  border-top: 1px solid var(--ew-line-soft);
+  background: var(--ew-panel-2);
+  min-height: 0;
 }
 
-.ew-btn {
+// Renamed from the earlier `.ew-btn` — that prefix is the project's global
+// design-token namespace (everything else `ew-*` lives in `styles.scss`), so
+// a component-scoped class reusing it reads as shared when it isn't. Matches
+// expense-create-dialog's `.ecd-btn` component-local naming.
+.payment-dialog__btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 9px 16px;
-  border-radius: 99px;
-  font-size: 13px;
-  border: 1px solid var(--ew-line-2);
-  color: var(--ew-ink-2);
+  justify-content: center;
+  height: 46px;
+  padding: 0 18px;
+  border-radius: 11px;
+  font-size: 14px;
   font-family: var(--ew-sans);
   font-weight: 500;
-  transition: border-color 0.15s, color 0.15s, background 0.15s;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
 
-  &:hover:not(:disabled) {
-    border-color: var(--ew-acc);
-    color: var(--ew-ink);
+  &:focus-visible {
+    outline: 2px solid var(--ew-acc);
+    outline-offset: 2px;
   }
 
-  mat-icon {
-    font-size: 16px;
-    width: 16px;
-    height: 16px;
-  }
-
+  // Primary fills the remaining width, per the design's `flex:1`. Design's
+  // `primaryStyle` (L1215) fills with `--primary-bg` (darker brown/teal, not
+  // the lighter `--accent`) and `color:#fff` — `--on-primary-strong` is the
+  // pre-existing AA-checked pairing for that exact background (D10, see
+  // styles.scss root block), reused here rather than inventing a new pairing.
   &--primary {
-    background: var(--ew-acc);
-    color: #1c1814;
-    border-color: var(--ew-acc);
-    font-weight: 600;
+    flex: 1;
+    border: 0;
+    background: var(--primary-bg);
+    color: var(--on-primary-strong);
 
     &:hover:not(:disabled) {
-      background: var(--ew-acc-2);
-      border-color: var(--ew-acc-2);
-      color: #1c1814;
+      background: var(--primary-bg-hover);
     }
   }
 
   &--ghost {
-    border-color: transparent;
+    flex: 0 0 auto;
+    border: 1px solid var(--ew-line);
+    background: var(--ew-panel);
+    color: var(--ew-ink-2);
+
+    &:hover:not(:disabled) {
+      background: var(--ew-panel-2);
+      color: var(--ew-ink);
+    }
   }
 }

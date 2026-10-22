@@ -4,7 +4,6 @@
   justify-content: space-between;
   gap: 14px;
   border-bottom: 1px solid var(--ew-line);
-  cursor: move;
 
   // `[mat-dialog-title]` also carries Material's own global `.mat-mdc-dialog-title`
   // class at the same (0,1,0) specificity as this component's base `display: flex` —
@@ -22,6 +21,10 @@
   }
 }
 
+.prd__head-text {
+  min-width: 0;
+}
+
 .prd__title {
   // Typographic audit: design modal header is serif 23px/1.15/-.015em.
   margin: 0;
@@ -37,6 +40,10 @@
     color: var(--ew-ink-2);
     font-weight: 300;
   }
+}
+
+.prd__subtitle {
+  margin: 6px 0 0;
 }
 
 .prd__close {
@@ -61,13 +68,40 @@
 .prd__body {
   padding: 24px 28px;
   max-height: 60vh;
-  min-width: min(56rem, calc(100vw - 4rem));
+}
+
+.prd__skip-note {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--ew-ink-3);
 }
 
 .prd__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
   padding: 18px 28px 24px;
   border-top: 1px solid var(--ew-line);
+}
+
+.prd__edit-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-size: 13px;
+  color: var(--ew-ink-3);
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ew-ink-2);
+  }
+}
+
+.prd__actions-buttons {
+  display: flex;
+  gap: 10px;
 }
 
 .ew-btn {
@@ -90,5 +124,23 @@
 
   &--ghost {
     border-color: transparent;
+  }
+
+  &--primary {
+    background: var(--ew-acc);
+    color: var(--ew-on-acc);
+    border-color: var(--ew-acc);
+    font-weight: 600;
+
+    &:hover:not(:disabled) {
+      background: var(--ew-acc-2);
+      border-color: var(--ew-acc-2);
+      color: var(--ew-on-acc);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
   }
 }

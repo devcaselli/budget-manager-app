@@ -1,0 +1,23 @@
+<div class="ipb-banner" role="status">
+  <div class="ipb-banner-main">
+    <span class="ipb-dot" aria-hidden="true"></span>
+    <div class="ipb-banner-text">
+      <div class="ipb-banner-title">
+        {{ pendingCount() }} imported {{ pendingCount() === 1 ? 'expense' : 'expenses' }} waiting for review
+      </div>
+      @if (skipped() !== null && errors() !== null) {
+        <div class="ipb-banner-sub">
+          {{ skipped() }} entries skipped · {{ errors() }} errors
+        </div>
+      }
+    </div>
+  </div>
+  <div class="ipb-banner-actions">
+    <button type="button" class="ipb-btn ipb-btn--ghost" (click)="later.emit()">
+      Later
+    </button>
+    <button type="button" class="ipb-btn ipb-btn--solid" (click)="review.emit()">
+      Review
+    </button>
+  </div>
+</div>

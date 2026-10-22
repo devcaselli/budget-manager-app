@@ -1,0 +1,51 @@
+.prc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.prc-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  background: var(--ew-panel-2);
+  border: 1px solid var(--ew-line);
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.prc-check {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ew-acc-deep);
+  cursor: pointer;
+}
+
+.prc-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.prc-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ew-ink);
+  text-transform: uppercase;
+}
+
+.prc-meta {
+  margin-top: 2px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ew-ink-3);
+}
+
+.prc-amount {
+  flex: 0 0 auto;
+  font-family: var(--ew-mono);
+  font-size: 15px;
+  color: var(--ew-ink);
+}

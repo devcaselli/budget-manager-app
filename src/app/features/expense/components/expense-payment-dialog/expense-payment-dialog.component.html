@@ -1,6 +1,6 @@
 <div class="payment-dialog__head" mat-dialog-title>
   <div>
-    <h2 class="payment-dialog__title">Pay <em>expense</em></h2>
+    <h2 class="payment-dialog__title">Pay expense</h2>
     <p class="payment-dialog__subtitle">
       {{ data.expense.name }} · {{ data.expense.remaining }} open
     </p>
@@ -10,7 +10,9 @@
     type="button"
     mat-dialog-close
     aria-label="Close"
-  >×</button>
+  >
+    <mat-icon>close</mat-icon>
+  </button>
 </div>
 
 <mat-dialog-content class="payment-dialog__body">
@@ -21,13 +23,6 @@
   </div>
 
   <form class="payment-dialog__form" [formGroup]="form" (ngSubmit)="submit()">
-    <!-- P2-4: value-shortcut chips (design ~L636-640). -->
-    <div class="payment-dialog__chips" role="group" aria-label="Amount shortcuts">
-      <button class="payment-dialog__chip" type="button" (click)="applyFullAmount()">Full amount</button>
-      <button class="payment-dialog__chip" type="button" (click)="applyHalfAmount()">Half</button>
-      <button class="payment-dialog__chip" type="button" (click)="applyRoundDownAmount()">Round down</button>
-    </div>
-
     <div class="ew-field">
       <label for="pay-bullet">Bullet *</label>
       <select id="pay-bullet" class="ew-select ew-select--boxed" formControlName="bulletId">
@@ -58,6 +53,13 @@
       }
     </div>
 
+    <!-- P2-4: value-shortcut chips (design L637-640) — quick-fill the amount field above. -->
+    <div class="payment-dialog__chips" role="group" aria-label="Amount shortcuts">
+      <button class="payment-dialog__chip" type="button" (click)="applyFullAmount()">Full amount</button>
+      <button class="payment-dialog__chip" type="button" (click)="applyHalfAmount()">Half</button>
+      <button class="payment-dialog__chip" type="button" (click)="applyRoundDownAmount()">Round down</button>
+    </div>
+
     <div class="ew-field">
       <label for="pay-note">Description</label>
       <input
@@ -70,10 +72,9 @@
   </form>
 </mat-dialog-content>
 
-<mat-dialog-actions class="payment-dialog__actions" align="end">
-  <button class="ew-btn ew-btn--ghost" type="button" mat-dialog-close>Cancel</button>
-  <button class="ew-btn ew-btn--primary" type="button" (click)="submit()">
-    <mat-icon aria-hidden="true">payments</mat-icon>
-    Pay
+<mat-dialog-actions class="payment-dialog__actions">
+  <button class="payment-dialog__btn payment-dialog__btn--ghost" type="button" mat-dialog-close>Cancel</button>
+  <button class="payment-dialog__btn payment-dialog__btn--primary" type="button" (click)="submit()">
+    Confirm payment
   </button>
 </mat-dialog-actions>

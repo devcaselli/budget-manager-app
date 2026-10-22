@@ -50,13 +50,13 @@
             role="tab"
             [class.is-active]="modeValue() === 'NEW'"
             (click)="selectMode('NEW')"
-          >New payer</button>
+          >New</button>
           <button
             type="button"
             role="tab"
             [class.is-active]="modeValue() === 'TRANSIENT'"
             (click)="selectMode('TRANSIENT')"
-          >One-off payer</button>
+          >One-off</button>
         </div>
 
         @switch (modeValue()) {

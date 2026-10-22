@@ -76,6 +76,7 @@ async function setUpShellFixture(): Promise<ComponentFixture<ShellComponent>> {
         provide: PendingReviewService,
         useValue: {
           pendingReviews$: of([]),
+          lastSyncReport$: of(null),
           applySyncResult: vi.fn(),
         },
       },
@@ -195,7 +196,7 @@ describe('ShellComponent — sidebar nav groups (D4)', () => {
         { provide: BulletService, useValue: { bullets$: of([]), loading$: of(false), loadByWalletId: vi.fn() } },
         { provide: InstallmentService, useValue: { creditCards$: of([]) } },
         { provide: ExpenseService, useValue: { loadByWalletId: vi.fn(), create: vi.fn() } },
-        { provide: PendingReviewService, useValue: { pendingReviews$: of([]) } },
+        { provide: PendingReviewService, useValue: { pendingReviews$: of([]), lastSyncReport$: of(null) } },
         { provide: AuthService, useValue: { currentUser$: of(null), logout: vi.fn(), resendConfirmation: vi.fn() } },
       ],
     }).compileComponents();
@@ -254,7 +255,7 @@ describe('ShellComponent — Inbox pending-review badge (D4)', () => {
         { provide: BulletService, useValue: { bullets$: of([]), loading$: of(false), loadByWalletId: vi.fn() } },
         { provide: InstallmentService, useValue: { creditCards$: of([]) } },
         { provide: ExpenseService, useValue: { loadByWalletId: vi.fn(), create: vi.fn() } },
-        { provide: PendingReviewService, useValue: { pendingReviews$: of(pendingReviews) } },
+        { provide: PendingReviewService, useValue: { pendingReviews$: of(pendingReviews), lastSyncReport$: of(null) } },
         { provide: AuthService, useValue: { currentUser$: of(null), logout: vi.fn(), resendConfirmation: vi.fn() } },
       ],
     }).compileComponents();
@@ -294,6 +295,99 @@ describe('ShellComponent — Inbox pending-review badge (D4)', () => {
 
     // MANAGER holds 4 items (Credit cards, Payments, Inbox, Tags), 2 of them pending.
     expect(managerHead.querySelector('.ew-nav-group-count')?.textContent?.trim()).toBe('4 · 2 new');
+  });
+});
+
+describe('ShellComponent — import-pending banner dismiss/re-show (2026-09-17 redesign)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function toPendingReviews(count: number): { id: string }[] {
+    return Array.from({ length: count }, (_, i) => ({ id: `pr-${i}` }));
+  }
+
+  async function setUpShellFixtureWithBanner(
+    pendingReviews$: BehaviorSubject<{ id: string }[]>,
+    lastSyncReport: { created: number; skipped: number; fallback: number; errors: number } | null = null,
+  ): Promise<ComponentFixture<ShellComponent>> {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+      removeItem: (key: string) => store.delete(key),
+      clear: () => store.clear(),
+    });
+
+    await TestBed.configureTestingModule({
+      imports: [ShellComponent],
+      providers: [
+        provideNoopAnimations(),
+        provideRouter([{ path: 'tags', component: StubTagsPage }]),
+        PreferencesService,
+        {
+          provide: WalletService,
+          useValue: { selectedWallet$: of(null), wallets$: of([]), loadWallets: vi.fn(), selectWallet: vi.fn() },
+        },
+        { provide: BulletService, useValue: { bullets$: of([]), loading$: of(false), loadByWalletId: vi.fn() } },
+        { provide: InstallmentService, useValue: { creditCards$: of([]) } },
+        { provide: ExpenseService, useValue: { loadByWalletId: vi.fn(), create: vi.fn() } },
+        {
+          provide: PendingReviewService,
+          useValue: { pendingReviews$, lastSyncReport$: of(lastSyncReport) },
+        },
+        { provide: AuthService, useValue: { currentUser$: of(null), logout: vi.fn(), resendConfirmation: vi.fn() } },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(ShellComponent);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('shows the banner when there are pending reviews', async () => {
+    const fixture = await setUpShellFixtureWithBanner(new BehaviorSubject(toPendingReviews(2)));
+
+    expect(fixture.nativeElement.querySelector('app-import-pending-banner')).toBeTruthy();
+  });
+
+  it('hides the banner when the pending count is zero', async () => {
+    const fixture = await setUpShellFixtureWithBanner(new BehaviorSubject(toPendingReviews(0)));
+
+    expect(fixture.nativeElement.querySelector('app-import-pending-banner')).toBeFalsy();
+  });
+
+  it('dismisses the banner on "later" until the pending count grows past the dismissed count', async () => {
+    const fixture = await setUpShellFixtureWithBanner(new BehaviorSubject(toPendingReviews(2)));
+
+    (fixture.componentInstance as unknown as { dismissImportBanner: () => void }).dismissImportBanner();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('app-import-pending-banner')).toBeFalsy();
+  });
+
+  it('re-shows the banner once the pending count grows past the count it was dismissed at', async () => {
+    const pendingReviews$ = new BehaviorSubject(toPendingReviews(2));
+    const fixture = await setUpShellFixtureWithBanner(pendingReviews$);
+
+    (fixture.componentInstance as unknown as { dismissImportBanner: () => void }).dismissImportBanner();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-import-pending-banner')).toBeFalsy();
+
+    pendingReviews$.next(toPendingReviews(5));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('app-import-pending-banner')).toBeTruthy();
+  });
+
+  it('passes skipped/errors from the last sync report through to the banner', async () => {
+    const fixture = await setUpShellFixtureWithBanner(
+      new BehaviorSubject(toPendingReviews(2)),
+      { created: 1, skipped: 22, fallback: 0, errors: 0 },
+    );
+
+    const banner = fixture.nativeElement.querySelector('app-import-pending-banner');
+    expect(banner.textContent).toContain('22');
   });
 });
 
@@ -555,7 +649,7 @@ describe('ShellComponent — user chip initials (F-B4: deriveInitials wiring)', 
         },
         { provide: InstallmentService, useValue: { creditCards$: of([]) } },
         { provide: ExpenseService, useValue: { loadByWalletId: vi.fn(), create: vi.fn() } },
-        { provide: PendingReviewService, useValue: { pendingReviews$: of([]) } },
+        { provide: PendingReviewService, useValue: { pendingReviews$: of([]), lastSyncReport$: of(null) } },
         {
           provide: AuthService,
           useValue: { currentUser$: of(user), logout: vi.fn(), resendConfirmation: vi.fn() },
@@ -670,7 +764,7 @@ describe('ShellComponent — email confirmation banner (F-C7)', () => {
         },
         { provide: InstallmentService, useValue: { creditCards$: of([]) } },
         { provide: ExpenseService, useValue: { loadByWalletId: vi.fn(), create: vi.fn() } },
-        { provide: PendingReviewService, useValue: { pendingReviews$: of([]) } },
+        { provide: PendingReviewService, useValue: { pendingReviews$: of([]), lastSyncReport$: of(null) } },
         {
           provide: AuthService,
           useValue: { currentUser$, logout: vi.fn(), resendConfirmation },
@@ -956,7 +1050,7 @@ describe('ShellComponent — wallet popover (P2-1/P2-5 post-epic-audit)', () => 
         },
         { provide: InstallmentService, useValue: { creditCards$: of([]) } },
         { provide: ExpenseService, useValue: { loadByWalletId: vi.fn(), create: vi.fn() } },
-        { provide: PendingReviewService, useValue: { pendingReviews$: of([]), applySyncResult: vi.fn() } },
+        { provide: PendingReviewService, useValue: { pendingReviews$: of([]), applySyncResult: vi.fn(), lastSyncReport$: of(null) } },
         { provide: SyncService, useValue: { syncing$: of(false), error$: of(null), ingest: vi.fn() } },
         {
           provide: AuthService,
@@ -1140,7 +1234,7 @@ describe('ShellComponent — openTransactionDialog (post-review coverage gap)', 
         },
         { provide: InstallmentService, useValue: { creditCards$: of([]) } },
         { provide: ExpenseService, useValue: { loadByWalletId: vi.fn(), create: vi.fn() } },
-        { provide: PendingReviewService, useValue: { pendingReviews$: of([]), applySyncResult: vi.fn() } },
+        { provide: PendingReviewService, useValue: { pendingReviews$: of([]), applySyncResult: vi.fn(), lastSyncReport$: of(null) } },
         { provide: SyncService, useValue: { syncing$: of(false), error$: of(null), ingest: vi.fn() } },
         {
           provide: AuthService,

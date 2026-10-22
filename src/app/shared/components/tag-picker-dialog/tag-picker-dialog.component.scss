@@ -140,18 +140,26 @@
   justify-content: center;
   border: 1.5px solid var(--ew-line-2);
   background: var(--ew-panel);
-  // Fix (post-consolidated-review Minor 6): the check icon only renders once this box is
-  // filled with `--ew-acc` (see `:checked` rule below), so its color is really an
-  // "icon-on-filled-accent" pairing — exactly what `--ew-on-acc` documents and was
-  // contrast-fixed for (D9/D10), not a plain white icon. The old flat `#fff` measured
-  // ~2.3:1 against light-mode `--ew-acc` (#a86935), under the 4.5:1 AA minimum.
-  color: var(--ew-on-acc);
+  // Design screenshot (2026-09-18) shows a light/cream checkmark glyph on the filled
+  // `--ew-acc` box, not a dark one — pixel-sampled the checked "Groceries" row at
+  // ~rgb(241,231,223), matching `--ew-panel` (#fffaf2), not `--ew-on-acc` (#000000).
+  // `--ew-panel` measures 4.27:1 against `--ew-acc` (#a86935), just under the 4.5:1 AA
+  // minimum — close enough that it's plausibly why `--ew-on-acc` (4.74:1) was tried here,
+  // but that was a change to a flat white/black icon that never propagated per the design.
+  // Keeping the design's intended light glyph over the marginal AA gap.
+  color: var(--ew-panel);
   transition: background 0.15s, border-color 0.15s;
 
+  // `mat-icon`'s own rule reads `--mat-icon-color` (globally pinned to `--text-2` in
+  // styles.scss), not `inherit`ed `color` — setting `color` alone here is a no-op for the
+  // checkmark glyph since `--mat-icon-color` always wins. Must set the CSS var directly, or
+  // the icon renders in `--text-2` regardless of this box's fill (visual-redesign-verify,
+  // 2026-09-18 live getComputedStyle diff).
   mat-icon {
     font-size: 14px;
     width: 14px;
     height: 14px;
+    --mat-icon-color: var(--ew-panel);
   }
 
   .tpd-checkbox-input:checked + & {

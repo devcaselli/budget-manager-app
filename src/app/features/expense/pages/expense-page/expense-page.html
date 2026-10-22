@@ -42,33 +42,6 @@
     </div>
   </div>
 
-  <!-- ── Import-pending banner ───────────────────────────────────── -->
-  @if (showImportBanner()) {
-    <div class="ep-import-banner" role="status">
-      <div class="ep-import-banner-main">
-        <span class="ep-import-dot" aria-hidden="true"></span>
-        <div class="ep-import-banner-text">
-          <div class="ep-import-banner-title">
-            {{ pendingReviewCount() }} imported expense(s) waiting for review
-          </div>
-          @if (lastSyncReport(); as report) {
-            <div class="ep-import-banner-sub">
-              {{ report.skipped }} entries skipped · {{ report.errors }} errors
-            </div>
-          }
-        </div>
-      </div>
-      <div class="ep-import-banner-actions">
-        <button type="button" class="ep-banner-btn ep-banner-btn--ghost" (click)="dismissImportBanner()">
-          Later
-        </button>
-        <button type="button" class="ep-banner-btn ep-banner-btn--solid" (click)="openPendingReviewDialog()">
-          Review
-        </button>
-      </div>
-    </div>
-  }
-
   @if (errorMessage()) {
     <div class="ew-alert" role="alert">{{ errorMessage() }}</div>
   } @else if (createExpenseBlockerMessage()) {

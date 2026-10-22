@@ -630,35 +630,6 @@ describe('ExpensePage — D6 redesign: stat cards, toolbar, layouts, chips, impo
     expect(fill.style.getPropertyValue('--bar-width')).toBe('75%');
   });
 
-  // ── Import-pending banner ─────────────────────────────────────────────
-
-  it('shows the import banner reusing PendingReviewService.pendingReviews$, with the live count', () => {
-    pendingReviewService.pendingReviews$.next([{}, {}] as never);
-    fixture.detectChanges();
-
-    const banner = query('.ep-import-banner');
-    expect(banner).toBeTruthy();
-    expect(banner!.textContent).toContain('2 imported expense(s) waiting for review');
-  });
-
-  it('hides the import banner when there are no pending reviews', () => {
-    pendingReviewService.pendingReviews$.next([]);
-    fixture.detectChanges();
-
-    expect(query('.ep-import-banner')).toBeNull();
-  });
-
-  it('dismissing the banner ("Later") hides it until the pending count changes again', () => {
-    pendingReviewService.pendingReviews$.next([{}] as never);
-    fixture.detectChanges();
-
-    const laterBtn = queryAll('.ep-banner-btn--ghost').find((b) => b.textContent?.trim() === 'Later');
-    laterBtn!.dispatchEvent(new Event('click'));
-    fixture.detectChanges();
-
-    expect(query('.ep-import-banner')).toBeNull();
-  });
-
   // ── Status tabs (sliding thumb) ────────────────────────────────────────
 
   it('status tabs: clicking Open/Paid/All updates the filters form and the thumb index', () => {

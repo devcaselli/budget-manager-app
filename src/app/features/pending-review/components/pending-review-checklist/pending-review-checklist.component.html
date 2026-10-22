@@ -1,0 +1,22 @@
+<div class="prc-list">
+  @for (item of items(); track item.id) {
+    <label class="prc-row">
+      <input
+        type="checkbox"
+        class="prc-check"
+        [attr.aria-label]="'Select ' + item.resolvedName"
+        [checked]="isSelected(item.id)"
+        (change)="toggleSelected(item.id)"
+      />
+
+      <div class="prc-info">
+        <div class="prc-name">{{ item.resolvedName }}</div>
+        <div class="prc-meta">{{ purchaseDate(item) | brDate }} · {{ item.bank }}</div>
+      </div>
+
+      <div class="prc-amount">{{ item.amount | brlCurrency }}</div>
+    </label>
+  } @empty {
+    <p class="ew-empty">No pending imports.</p>
+  }
+</div>

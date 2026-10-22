@@ -42,11 +42,14 @@ describe('OmegaViewerLauncher', () => {
 
     expect(dialogOpenSpy).toHaveBeenCalledTimes(1);
     const [, config] = dialogOpenSpy.mock.calls[0] as [unknown, MatDialogConfig];
-    // D9: desktop dialog width dropped from 720px to the design's 544px (34rem) standard,
-    // shared by every desktop modal in the Redesign v1 epic (DESKTOP_DIALOG_WIDTH). Review
-    // Minor-1: maxWidth now also comes from the shared constant (was hardcoded '95vw').
-    expect(config.width).toBe('34rem');
-    expect(config.maxWidth).toBe('calc(100vw - 2rem)');
+    // D9: desktop dialog width dropped from 720px to the design's 544px standard, shared by
+    // every desktop modal in the Redesign v1 epic (DESKTOP_DIALOG_WIDTH). Review Minor-1:
+    // maxWidth now also comes from the shared constant (was hardcoded '95vw').
+    // Post-D9 fix: pinned to px, not rem — the app's root font-size is 14px (not the 16px
+    // `rem` assumes), so '34rem' silently rendered as 476px instead of 544px. See
+    // dialog.constants.ts for the full root-cause note.
+    expect(config.width).toBe('544px');
+    expect(config.maxWidth).toBe('calc(100vw - 32px)');
     expect(config.data).toEqual({ kind: 'EXPENSE', id: 'expense-1' });
   });
 

@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  effect,
   inject,
   signal,
   computed,
@@ -9,6 +10,7 @@ import {
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
+import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { filter, interval, map, takeUntil } from 'rxjs';
 import { takeWhile } from 'rxjs/operators';
 
@@ -32,6 +34,7 @@ import { PendingReviewService } from '@features/pending-review/services/pending-
 import { PendingReviewDialogComponent } from '@features/pending-review/components/pending-review-dialog/pending-review-dialog.component';
 import { SyncService } from '@features/sync/services/sync.service';
 import { ToastService } from '@shared/services/toast.service';
+import { ImportPendingBannerComponent } from '@shared/components/import-pending-banner/import-pending-banner.component';
 
 interface PopoverCoords {
   top: number;
@@ -127,7 +130,7 @@ const SETTINGS_NAV: NavEntry = { label: 'Settings', route: '/settings' };
 @Component({
   selector: 'app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BrlCurrencyPipe, RouterLink, RouterOutlet],
+  imports: [BrlCurrencyPipe, RouterLink, RouterOutlet, ImportPendingBannerComponent],
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',
 })
@@ -143,6 +146,7 @@ export class ShellComponent {
   private readonly pendingReviewService = inject(PendingReviewService);
   private readonly syncService = inject(SyncService);
   private readonly toast = inject(ToastService);
+  private readonly liveAnnouncer = inject(LiveAnnouncer);
   protected readonly prefs = inject(PreferencesService);
 
   protected readonly selectedWallet = toSignal(this.walletService.selectedWallet$, {
@@ -243,6 +247,28 @@ export class ShellComponent {
     { initialValue: 0 },
   );
 
+  /** Most recent `POST /sync/ingest` run's report, for the import banner's "N skipped ·
+   *  M errors" second line — same session-only source `ExpensePage` used to read before
+   *  the banner moved here (see `PendingReviewService.lastSyncReport$` doc). */
+  protected readonly lastSyncReport = toSignal(this.pendingReviewService.lastSyncReport$, {
+    initialValue: null,
+  });
+
+  /**
+   * Import-pending banner visibility (2026-09-17 redesign: sync trigger + badge live
+   * globally in the topbar, not scoped to the Expenses page). "Later" dismisses the
+   * banner only until the pending count grows past the count it was dismissed at —
+   * e.g. dismiss at 2, banner stays hidden while the count is 0-2, and reappears the
+   * moment a further sync brings in more items. Deliberately NOT persisted to
+   * `localStorage`: unlike a UI preference, real pending financial data shouldn't be
+   * silently suppressed across sessions just because the user dismissed an earlier,
+   * smaller batch — a fresh page load always re-evaluates against the live count.
+   */
+  protected readonly importBannerDismissedAt = signal(0);
+  protected readonly showImportBanner = computed(
+    () => this.pendingReviewCount() > 0 && this.pendingReviewCount() > this.importBannerDismissedAt(),
+  );
+
   /** Dashboard is a standalone top item (outside the 4 groups) — its own single-row rail. */
   protected readonly dashboardActive = computed(() => this.currentRouteLabel() === this.dashboardNav.label);
 
@@ -294,6 +320,20 @@ export class ShellComponent {
   constructor() {
     // Theme/privacy boot logic lives in PreferencesService (applied as soon
     // as it's constructed — injecting `prefs` above already triggered it).
+
+    // Announces the import-pending banner's appearance for screen-reader users the
+    // moment it becomes visible (covers both the post-sync case and, if a wallet
+    // already had pending reviews before shell init, the very first render) —
+    // `role="status"` on the banner itself only helps once it's already in the DOM
+    // and something changes inside it, not the transition from absent to present.
+    effect(() => {
+      if (this.showImportBanner()) {
+        this.liveAnnouncer.announce(
+          `${this.pendingReviewCount()} imported expenses waiting for review`,
+          'polite',
+        );
+      }
+    });
 
     this.walletService.loadWallets();
 
@@ -456,6 +496,10 @@ export class ShellComponent {
     this.expenseService.loadByWalletId(walletId);
   }
 
+  protected dismissImportBanner(): void {
+    this.importBannerDismissedAt.set(this.pendingReviewCount());
+  }
+
   /** Moved from ExpensePage (post-epic-audit P1-3). Ingests bank-SMS expenses, applies the
    *  result to PendingReviewService (feeds the shell's own Inbox badge and the dedicated
    *  /review-imports page), then opens the review dialog for confirmation. */
@@ -475,7 +519,7 @@ export class ShellComponent {
       });
   }
 
-  private openPendingReviewDialog(): void {
+  protected openPendingReviewDialog(): void {
     this.dialog
       .open(PendingReviewDialogComponent, {
         width: '60rem',

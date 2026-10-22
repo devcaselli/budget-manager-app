@@ -1,14 +1,36 @@
-<div class="prd__root" cdkDrag cdkDragRootElement=".mat-mdc-dialog-container" cdkDragBoundary=".cdk-overlay-container">
-  <div class="prd__head" mat-dialog-title cdkDragHandle>
+<div class="prd__head" mat-dialog-title>
+  <div class="prd__head-text">
     <h2 class="prd__title">Review <em>imports</em></h2>
-    <button class="prd__close" type="button" mat-dialog-close aria-label="Close">×</button>
+    <p class="ew-eyebrow prd__subtitle">Confirm before they hit the cycle</p>
   </div>
-
-  <mat-dialog-content class="prd__body">
-    <app-pending-review-page />
-  </mat-dialog-content>
-
-  <mat-dialog-actions class="prd__actions" align="end">
-    <button class="ew-btn ew-btn--ghost" type="button" mat-dialog-close>Close</button>
-  </mat-dialog-actions>
+  <button class="prd__close" type="button" mat-dialog-close aria-label="Close">×</button>
 </div>
+
+<mat-dialog-content class="prd__body">
+  @if (isLoading()) {
+    <p class="ew-empty">Loading pending imports…</p>
+  } @else if (errorMessage()) {
+    <div class="ew-alert" role="alert">{{ errorMessage() }}</div>
+  } @else {
+    <app-pending-review-checklist [items]="items()" />
+
+    @if (lastSyncReport(); as report) {
+      <p class="prd__skip-note">{{ report.skipped }} entries were skipped because they already exist in this cycle.</p>
+    }
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions class="prd__actions">
+  <button class="prd__edit-link" type="button" (click)="onEditInFullView()">Edit in full view</button>
+  <div class="prd__actions-buttons">
+    <button class="ew-btn ew-btn--ghost" type="button" mat-dialog-close>Cancel</button>
+    <button
+      class="ew-btn ew-btn--primary"
+      type="button"
+      [disabled]="!hasSelection() || isConfirming()"
+      (click)="onConfirmSelected()"
+    >
+      {{ isConfirming() ? 'Confirming…' : 'Confirm selected' }}
+    </button>
+  </div>
+</mat-dialog-actions>

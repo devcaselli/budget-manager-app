@@ -40,8 +40,6 @@ import { Payer } from '@features/payer/models/payer';
 import { Share } from '@features/share/models/share';
 import { ShareService } from '@features/share/services/share.service';
 import { TagService } from '@features/tag/services/tag.service';
-import { PendingReviewService } from '@features/pending-review/services/pending-review.service';
-import { PendingReviewDialogComponent } from '@features/pending-review/components/pending-review-dialog/pending-review-dialog.component';
 import {
   TagPickerDialogComponent,
   TagPickerDialogData,
@@ -62,6 +60,7 @@ import {
 } from '../../components/expense-delete-dialog/expense-delete-dialog.component';
 import {
   ExpensePaymentDialogComponent,
+  ExpensePaymentDialogData,
   ExpensePaymentDialogResult,
 } from '../../components/expense-payment-dialog/expense-payment-dialog.component';
 import {
@@ -143,7 +142,6 @@ export class ExpensePage implements AfterViewChecked {
   private readonly installmentService = inject(InstallmentService);
   private readonly shareService = inject(ShareService);
   private readonly tagService = inject(TagService);
-  private readonly pendingReviewService = inject(PendingReviewService);
   private readonly omegaViewerLauncher = inject(OmegaViewerLauncher);
   private readonly toast = inject(ToastService);
 
@@ -362,27 +360,6 @@ export class ExpensePage implements AfterViewChecked {
     return total > 0 ? Math.min(Math.round((this.totalPaid() / total) * 100), 100) : 0;
   });
 
-  /** Reuses the same `pendingReviews$` list the Shell's Inbox badge and the dedicated
-   *  `/review-imports` page already read from — no new data source. */
-  protected readonly pendingReviewCount = toSignal(
-    this.pendingReviewService.pendingReviews$.pipe(map((items) => items.length)),
-    { initialValue: 0 },
-  );
-  protected readonly hasPendingImports = computed(() => this.pendingReviewCount() > 0);
-  protected readonly importBannerDismissed = signal(false);
-  protected readonly showImportBanner = computed(
-    () => this.hasPendingImports() && !this.importBannerDismissed(),
-  );
-
-  /** Post-epic-audit P3-1: second banner line the design shows below the title
-   *  ("22 entries skipped · 0 errors") — sourced from the most recent sync run's
-   *  report (`SyncReport.skipped`/`errors`), session-only (see PendingReviewService
-   *  doc). `null` until a sync has run this session, in which case the banner shows
-   *  only the title line, same as before this fix. */
-  protected readonly lastSyncReport = toSignal(this.pendingReviewService.lastSyncReport$, {
-    initialValue: null,
-  });
-
   protected readonly layout = signal<LedgerLayout>('ledger');
   protected readonly isGroupedLayout = computed(() => this.layout() === 'grouped');
 
@@ -596,10 +573,6 @@ export class ExpensePage implements AfterViewChecked {
     this.filtersForm.controls.paymentStatus.setValue(status);
   }
 
-  protected dismissImportBanner(): void {
-    this.importBannerDismissed.set(true);
-  }
-
   protected clearAllFilters(): void {
     this.filtersForm.patchValue({
       creditCardId: '',
@@ -746,15 +719,22 @@ export class ExpensePage implements AfterViewChecked {
     if (!wallet || expense.remainingValue <= 0 || this.bulletOptions().length === 0) return;
 
     this.dialog
-      .open<
+      .open<ExpensePaymentDialogComponent, ExpensePaymentDialogData, ExpensePaymentDialogResult>(
         ExpensePaymentDialogComponent,
-        { expense: ExpenseListItem; bullets: readonly BulletOption[] },
-        ExpensePaymentDialogResult
-      >(ExpensePaymentDialogComponent, {
-        width: DESKTOP_DIALOG_WIDTH,
-        maxWidth: DESKTOP_DIALOG_MAX_WIDTH,
-        data: { expense, bullets: this.bulletOptions() },
-      })
+        {
+          width: DESKTOP_DIALOG_WIDTH,
+          maxWidth: DESKTOP_DIALOG_MAX_WIDTH,
+          data: {
+            expense: {
+              id: expense.id,
+              name: expense.name,
+              remaining: formatBrl(expense.remainingValue),
+              remainingValue: expense.remainingValue,
+            },
+            bullets: this.bulletOptions(),
+          },
+        },
+      )
       .afterClosed()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {
@@ -798,28 +778,6 @@ export class ExpensePage implements AfterViewChecked {
           this.reloadWalletPayers(id);
           this.toast.show('Split created');
         }
-      });
-  }
-
-  // Post-epic-audit P1-3: syncNow() moved to ShellComponent — the design puts the Sync
-  // trigger in the topbar (global, next to the wallet ticker), not in this page's panel
-  // head. openPendingReviewDialog() stays here: it's also called directly from the
-  // import-pending banner's "Review" button, independent of the sync flow.
-  protected openPendingReviewDialog(): void {
-    this.dialog
-      .open(PendingReviewDialogComponent, {
-        width: '60rem',
-        maxWidth: 'calc(100vw - 2rem)',
-      })
-      .afterClosed()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
-        // Unconditional reload: Expense creation now happens on confirm *inside* the
-        // modal, not at sync time, so `report.created` no longer indicates whether new
-        // Expenses exist — the previous `if (report.created > 0)` guard would miss
-        // expenses confirmed during this dialog session (CA #6 of the handoff).
-        const walletId = this.selectedWallet()?.id ?? null;
-        this.expenseService.loadByWalletId(walletId);
       });
   }
 

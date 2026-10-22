@@ -2,15 +2,22 @@
  * Desktop `MatDialog` sizing (Redesign v1 — D9). `Budget Redesign.dc.html`'s modal shell
  * (`panelStyle`) pins every non-mobile modal to a 544px centered panel — ported verbatim
  * here as a single source of truth so the 8 modal call sites don't each hardcode the same
- * magic width string. `maxWidth` keeps a 2rem breathing margin on narrow desktop viewports,
+ * magic width string. `maxWidth` keeps a 32px breathing margin on narrow desktop viewports,
  * matching the pattern every dialog in this app already used pre-D9.
  *
- * Not used by dialogs that are deliberately wider than the design's 544px baseline for a
- * documented functional reason (e.g. the pending-review "imports" dialog, which hosts a
- * full editable table rather than the design's static checklist mock — see D9 handoff).
+ * Pinned in `px`, not `rem`: `styles.scss` sets the app's root `html, body` font-size to
+ * 14px (a deliberate body-text size choice, not a rem base unit), so `34rem` here silently
+ * resolved to 476px instead of the intended 544px — an 87.5% shrink invisible in source and
+ * only caught via a live `getComputedStyle` diff against the design file. `px` makes this
+ * constant immune to the root font-size regardless of what it's set to.
+ *
+ * Used by all 8 D9 modal types, including the pending-review "imports" dialog — its earlier
+ * 60rem/calc(100vw - 2rem) exception (for hosting `PendingReviewPage`'s full editable table)
+ * was removed when the dialog was rebuilt as a simple checklist matching the design (D9
+ * follow-up, 2026-09-17 screenshots); rich editing now lives only on `/review-imports`.
  */
-export const DESKTOP_DIALOG_WIDTH = '34rem';
-export const DESKTOP_DIALOG_MAX_WIDTH = 'calc(100vw - 2rem)';
+export const DESKTOP_DIALOG_WIDTH = '544px';
+export const DESKTOP_DIALOG_MAX_WIDTH = 'calc(100vw - 32px)';
 
 /**
  * Dismissal baseline (Redesign v1 — D9 code review, Major-2). Every dialog in this app

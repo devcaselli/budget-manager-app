@@ -1,0 +1,74 @@
+// Ported verbatim from expense-page.scss's `.ep-import-banner` (D6) — see that file's
+// git history for the original a11y-contrast fix (D10: dot color uses --warn-text, not
+// --warn-dot, to clear the 3:1 UI-component minimum in light mode).
+
+.ipb-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 14px 24px 0;
+  padding: 14px 16px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-line);
+  border-radius: 14px;
+  flex-wrap: wrap;
+}
+
+.ipb-banner-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ipb-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--warn-text);
+}
+
+.ipb-banner-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ew-ink);
+}
+
+.ipb-banner-sub {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--ew-ink-3);
+}
+
+.ipb-banner-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ipb-btn {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 13px;
+  border: 1px solid transparent;
+
+  &--ghost {
+    background: transparent;
+    border-color: var(--warn-line);
+    color: var(--warn-text);
+
+    &:hover { background: var(--warn-bg-2); }
+  }
+
+  &--solid {
+    background: var(--warn-solid);
+    color: var(--on-solid);
+    font-weight: 500;
+
+    &:hover { background: var(--warn-solid-hover); }
+  }
+}
