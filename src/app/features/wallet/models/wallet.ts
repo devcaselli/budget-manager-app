@@ -1,4 +1,4 @@
-export type WalletState = 'PRODUCTION' | 'REVIEW' | 'PREVIEW';
+export type WalletState = 'PRODUCTION' | 'REVIEW' | 'COMPLETED' | 'PREVIEW';
 
 export interface Wallet {
   readonly id: string;

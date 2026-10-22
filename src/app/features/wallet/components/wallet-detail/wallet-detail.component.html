@@ -2,7 +2,9 @@
   <div class="ew-bigwallet">
     <div class="ew-bigwallet-top">
       <span>{{ selectedWallet.id.slice(0, 8) }} · selected</span>
-      <span>{{ selectedWallet.state | uppercase }} · {{ selectedWallet.closed ? 'closed' : 'open' }}</span>
+      @if (phase(); as currentPhase) {
+        <span class="ew-pill" [class]="phasePillClass[currentPhase]">{{ phaseLabel[currentPhase] }}</span>
+      }
     </div>
 
     <div class="ew-bigwallet-name">{{ selectedWallet.description || 'Unnamed' }}</div>
@@ -20,7 +22,9 @@
       <div>Effective<b>{{ selectedWallet.effectiveMonth }}</b></div>
       <div>Opened<b>{{ selectedWallet.startDate | brDate }}</b></div>
       <div>Closes<b>{{ selectedWallet.closedDate | brDate }}</b></div>
-      <div>State<b>{{ selectedWallet.state }}</b></div>
+      @if (phase(); as currentPhase) {
+        <div>Phase<b>{{ phaseLabel[currentPhase] }}</b></div>
+      }
     </div>
   </div>
 } @else {

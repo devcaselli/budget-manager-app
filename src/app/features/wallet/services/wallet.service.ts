@@ -17,7 +17,13 @@ import { LoadingCounter } from '@core/state/loading-counter';
 import { PreferencesService } from '@core/services/preferences.service';
 
 import { CreateWalletRequest, PatchWalletRequest, Wallet } from '../models/wallet';
+import { WalletTransition } from '../models/wallet-phase';
 import { Payer } from '@features/payer/models/payer';
+
+const ADVANCE_ERROR_MESSAGE: Readonly<Record<WalletTransition['target'], string>> = {
+  REVIEW: 'Não foi possível mover a wallet para revisão.',
+  COMPLETED: 'Não foi possível concluir a wallet.',
+};
 
 @Injectable({
   providedIn: 'root',
@@ -157,12 +163,8 @@ export class WalletService {
     return subject.asObservable();
   }
 
-  reopen(id: string): Observable<Wallet> {
-    return this.patch(
-      id,
-      { closed: false, closedDate: null },
-      'Não foi possível reabrir a wallet.',
-    );
+  advancePhase(id: string, transition: WalletTransition): Observable<Wallet> {
+    return this.patch(id, transition.request, ADVANCE_ERROR_MESSAGE[transition.target]);
   }
 
   promoteToProduction(id: string): Observable<Wallet> {
@@ -171,6 +173,21 @@ export class WalletService {
       { state: 'PRODUCTION' },
       'Não foi possível mover a wallet para produção.',
     );
+  }
+
+  /**
+   * Applies a wallet returned by a PATCH to the cached list and, when it is the selected
+   * wallet, to the selection. Deliberately bypasses `syncSelectedWallet`, which re-selects
+   * the favorite and would move the selection off the wallet that was just changed.
+   */
+  applyUpdatedWallet(wallet: Wallet): void {
+    this.walletsSubject.next(
+      this.walletsSubject.getValue().map((current) => (current.id === wallet.id ? wallet : current)),
+    );
+
+    if (this.selectedWalletSubject.getValue()?.id === wallet.id) {
+      this.selectedWalletSubject.next(wallet);
+    }
   }
 
   loadWallets(): void {

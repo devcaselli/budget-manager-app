@@ -8,6 +8,7 @@ import { WalletDetailComponent } from '../../components/wallet-detail/wallet-det
 import { WalletFormComponent } from '../../components/wallet-form/wallet-form.component';
 import { WalletListComponent } from '../../components/wallet-list/wallet-list.component';
 import { CreateWalletRequest, PatchWalletRequest, Wallet } from '../../models/wallet';
+import { WalletPhaseActionsService } from '../../services/wallet-phase-actions.service';
 import { WalletService } from '../../services/wallet.service';
 import { WalletPage } from './wallet-page';
 
@@ -23,10 +24,10 @@ class WalletServiceMock {
   readonly error$ = this.errorSubject.asObservable();
 
   loadWallets = vi.fn<() => void>();
+  applyUpdatedWallet = vi.fn<(wallet: Wallet) => void>();
   selectWallet = vi.fn<(wallet: Wallet) => void>();
   create = vi.fn<(request: CreateWalletRequest) => Observable<Wallet>>();
   patch = vi.fn<(id: string, request: PatchWalletRequest) => Observable<Wallet>>();
-  reopen = vi.fn<(id: string) => Observable<Wallet>>();
   promoteToProduction = vi.fn<(id: string) => Observable<Wallet>>();
 }
 
@@ -200,9 +201,10 @@ describe('WalletPage', () => {
     expect(service.patch).toHaveBeenCalledWith(wallet.id, {
       state: 'REVIEW',
       closed: true,
-      closedDate: expect.any(String),
+      closedDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });
-    expect(service.loadWallets).toHaveBeenCalled();
+    expect(service.applyUpdatedWallet).toHaveBeenCalledWith({ ...wallet, state: 'REVIEW', closed: true });
+    expect(service.loadWallets).not.toHaveBeenCalled();
   });
 
   it('should not patch the wallet when the review dialog is cancelled', () => {
@@ -220,7 +222,7 @@ describe('WalletPage', () => {
 
     expect(dialog.open).toHaveBeenCalled();
     expect(service.patch).not.toHaveBeenCalled();
-    expect(service.loadWallets).not.toHaveBeenCalled();
+    expect(service.applyUpdatedWallet).not.toHaveBeenCalled();
   });
 
   it('should expose an error state when sending a wallet to review fails', () => {
@@ -246,45 +248,6 @@ describe('WalletPage', () => {
     expect(service.loadWallets).not.toHaveBeenCalled();
   });
 
-  it('should open the reopen dialog and reopen + reload wallets when confirmed', () => {
-    const closedWallet: Wallet = { ...wallet, closed: true };
-    dialog.open.mockReturnValue({
-      afterClosed: () => of(true),
-    } as unknown as MatDialogRef<unknown, boolean>);
-    service.reopen.mockReturnValue(of({ ...closedWallet, closed: false }));
-
-    const fixture = TestBed.createComponent(WalletPage);
-    service.walletsSubject.next([closedWallet]);
-    fixture.detectChanges();
-
-    const list = fixture.debugElement.query(By.directive(WalletListComponent))
-      .componentInstance as WalletListComponent;
-    list.walletReopen.emit(closedWallet);
-
-    expect(dialog.open).toHaveBeenCalled();
-    expect(service.reopen).toHaveBeenCalledWith(closedWallet.id);
-    expect(service.loadWallets).toHaveBeenCalled();
-  });
-
-  it('should not reopen the wallet when the reopen dialog is cancelled', () => {
-    const closedWallet: Wallet = { ...wallet, closed: true };
-    dialog.open.mockReturnValue({
-      afterClosed: () => of(false),
-    } as unknown as MatDialogRef<unknown, boolean>);
-
-    const fixture = TestBed.createComponent(WalletPage);
-    service.walletsSubject.next([closedWallet]);
-    fixture.detectChanges();
-
-    const list = fixture.debugElement.query(By.directive(WalletListComponent))
-      .componentInstance as WalletListComponent;
-    list.walletReopen.emit(closedWallet);
-
-    expect(dialog.open).toHaveBeenCalled();
-    expect(service.reopen).not.toHaveBeenCalled();
-    expect(service.loadWallets).not.toHaveBeenCalled();
-  });
-
   it('should open the promote dialog and promote + reload wallets when confirmed', () => {
     const previewWallet: Wallet = { ...wallet, state: 'PREVIEW' };
     dialog.open.mockReturnValue({
@@ -302,7 +265,8 @@ describe('WalletPage', () => {
 
     expect(dialog.open).toHaveBeenCalled();
     expect(service.promoteToProduction).toHaveBeenCalledWith(previewWallet.id);
-    expect(service.loadWallets).toHaveBeenCalled();
+    expect(service.applyUpdatedWallet).toHaveBeenCalledWith({ ...previewWallet, state: 'PRODUCTION' });
+    expect(service.loadWallets).not.toHaveBeenCalled();
   });
 
   it('should not promote the wallet when the promote dialog is cancelled', () => {
@@ -324,15 +288,10 @@ describe('WalletPage', () => {
     expect(service.loadWallets).not.toHaveBeenCalled();
   });
 
-  it('should expose an error state when reopening a wallet fails', () => {
+  it('should delegate walletAdvance to WalletPhaseActionsService.requestAdvance', () => {
     const closedWallet: Wallet = { ...wallet, closed: true };
-    dialog.open.mockReturnValue({
-      afterClosed: () => of(true),
-    } as unknown as MatDialogRef<unknown, boolean>);
-    service.reopen.mockImplementation(() => {
-      service.errorSubject.next('Não foi possível reabrir a wallet.');
-      return throwError(() => new Error('Server error'));
-    });
+    const requestAdvance = vi.spyOn(TestBed.inject(WalletPhaseActionsService), 'requestAdvance');
+    requestAdvance.mockImplementation(() => undefined);
 
     const fixture = TestBed.createComponent(WalletPage);
     service.walletsSubject.next([closedWallet]);
@@ -340,11 +299,8 @@ describe('WalletPage', () => {
 
     const list = fixture.debugElement.query(By.directive(WalletListComponent))
       .componentInstance as WalletListComponent;
-    list.walletReopen.emit(closedWallet);
-    fixture.detectChanges();
+    list.walletAdvance.emit(closedWallet);
 
-    const alert = fixture.nativeElement.querySelector('[role="alert"]') as HTMLElement;
-    expect(alert.textContent).toContain('Não foi possível reabrir a wallet.');
-    expect(service.loadWallets).not.toHaveBeenCalled();
+    expect(requestAdvance).toHaveBeenCalledWith(closedWallet);
   });
 });

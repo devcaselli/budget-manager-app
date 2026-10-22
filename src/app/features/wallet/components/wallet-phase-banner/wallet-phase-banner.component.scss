@@ -1,0 +1,114 @@
+// Mirrors shared/components/import-pending-banner (same structure and spacing);
+// tone modifiers swap the warn palette for a neutral one on COMPLETED.
+:host {
+  display: block;
+}
+
+.wpb-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 14px 24px 0;
+  padding: 14px 16px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-line);
+  border-radius: 14px;
+  flex-wrap: wrap;
+
+  &--neutral {
+    background: transparent;
+    border-color: var(--ew-line);
+  }
+}
+
+.wpb-banner-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.wpb-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--warn-text);
+
+  .wpb-banner--neutral & {
+    background: var(--ew-ink-3);
+  }
+
+  &--pulse {
+    animation: wpb-pulse 2s ease-in-out infinite;
+  }
+}
+
+@keyframes wpb-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wpb-dot--pulse {
+    animation: none;
+  }
+}
+
+.wpb-banner-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ew-ink);
+}
+
+.wpb-banner-sub {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--ew-ink-3);
+}
+
+.wpb-banner-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.wpb-btn {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 13px;
+  border: 1px solid transparent;
+
+  &:focus-visible {
+    outline: 2px solid var(--ew-acc);
+    outline-offset: 2px;
+  }
+
+  &--ghost {
+    background: transparent;
+    border-color: var(--warn-line);
+    color: var(--warn-text);
+
+    &:hover {
+      background: var(--warn-bg-2);
+    }
+  }
+
+  &--solid {
+    background: var(--warn-solid);
+    color: var(--on-solid);
+    font-weight: 500;
+
+    &:hover {
+      background: var(--warn-solid-hover);
+    }
+  }
+}

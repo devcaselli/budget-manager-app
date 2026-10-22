@@ -48,7 +48,7 @@
 }
 
 .wl-review-btn,
-.wl-reopen-btn,
+.wl-advance-btn,
 .wl-promote-btn {
   margin-left: 8px;
   border: 1px solid var(--ew-line);
@@ -69,7 +69,6 @@
   }
 }
 
-.wl-reopen-btn:hover,
 .wl-promote-btn:hover {
   color: var(--ew-teal);
   border-color: var(--ew-teal);

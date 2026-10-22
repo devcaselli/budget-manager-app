@@ -194,16 +194,20 @@
         <div class="ew-topbar-spacer"></div>
 
         @if (selectedWallet(); as wallet) {
+          @let tickerPhase = wallet | walletPhase;
           <button
             class="ew-ticker"
             type="button"
             [attr.aria-expanded]="walletPopOpen()"
-            aria-label="Wallet summary"
+            [attr.aria-label]="'Wallet summary · ' + phaseLabel[tickerPhase]"
             (click)="toggleWalletPop($event)"
           >
-            <span class="ew-ticker-dot" aria-hidden="true"></span>
+            <span class="ew-ticker-dot" [class]="tickerDotModifier[tickerPhase]" aria-hidden="true"></span>
             <span class="ew-ticker-month">{{ wallet.effectiveMonth }}</span>
             <span class="ew-ticker-meta">{{ utilizationRate() }}% used</span>
+            @if (tickerPhase !== 'OPEN') {
+              <span class="ew-ticker-phase">{{ phaseLabel[tickerPhase] }}</span>
+            }
             <svg class="ew-ticker-chev" [class.ew-ticker-chev--open]="walletPopOpen()" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
               <polyline points="6 9 12 15 18 9"/>
             </svg>
@@ -241,7 +245,8 @@
         <button
           class="ew-btn ew-btn--primary"
           type="button"
-          [disabled]="!selectedWallet()"
+          [disabled]="!selectedWallet() || !canAddItems()"
+          [attr.title]="addItemsBlockedReason()"
           (click)="openTransactionDialog()"
         >
           New transaction
@@ -275,6 +280,14 @@
           }
         </button>
       </div>
+    }
+
+    <!-- Active wallet phase (closed / in review / completed) -->
+    @if (selectedWallet(); as phaseWallet) {
+      <app-wallet-phase-banner
+        [wallet]="phaseWallet"
+        (advance)="phaseActions.requestAdvance(phaseWallet)"
+      />
     }
 
     <!-- Import-pending banner (2026-09-17 redesign: sync trigger + badge live globally
@@ -333,7 +346,7 @@
           >
             <span class="ew-wp-wallet-main">
               <b>{{ option.description }}</b>
-              <small>{{ option.effectiveMonth }} · {{ option.state.toLowerCase() }}</small>
+              <small>{{ option.effectiveMonth }} · {{ phaseLabel[option | walletPhase].toLowerCase() }}</small>
             </span>
             <span class="ew-wp-wallet-val ew-blur">{{ option.remaining | brlCurrency }}</span>
           </button>

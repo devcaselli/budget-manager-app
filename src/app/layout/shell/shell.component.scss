@@ -141,6 +141,27 @@
   background: var(--ew-acc);
 }
 
+.ew-ticker-dot--closed,
+.ew-ticker-dot--review {
+  background: var(--warn-text);
+}
+
+.ew-ticker-dot--done {
+  background: var(--ew-ink-3);
+}
+
+.ew-ticker-dot--preview {
+  background: var(--ew-acc);
+}
+
+.ew-ticker-phase {
+  font-family: var(--ew-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ew-ink-3);
+}
+
 .ew-ticker-month {
   font-size: 13px;
   font-weight: 500;

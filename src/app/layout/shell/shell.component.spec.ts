@@ -1280,3 +1280,145 @@ describe('ShellComponent — openTransactionDialog (post-review coverage gap)', 
     expect(data.bullets).toEqual([{ id: 'b1', description: 'Groceries', remaining: expect.any(String) }]);
   });
 });
+
+describe('ShellComponent — wallet phase (banner, ticker, write gating)', () => {
+  interface WalletFixture {
+    id: string;
+    description: string;
+    budget: number;
+    remaining: number;
+    startDate: string;
+    closedDate: string | null;
+    closed: boolean;
+    effectiveMonth: string;
+    state: 'PRODUCTION' | 'REVIEW' | 'COMPLETED' | 'PREVIEW';
+  }
+
+  const baseWallet: WalletFixture = {
+    id: 'w1',
+    description: 'Main wallet',
+    budget: 1000,
+    remaining: 400,
+    startDate: '2026-09-15',
+    closedDate: null,
+    closed: false,
+    effectiveMonth: '2026-09',
+    state: 'PRODUCTION',
+  };
+
+  async function setUpWithWallet(wallet: WalletFixture): Promise<ComponentFixture<ShellComponent>> {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+      removeItem: (key: string) => store.delete(key),
+      clear: () => store.clear(),
+    });
+
+    await TestBed.configureTestingModule({
+      imports: [ShellComponent],
+      providers: [
+        provideNoopAnimations(),
+        provideRouter([{ path: 'tags', component: StubTagsPage }]),
+        PreferencesService,
+        {
+          provide: WalletService,
+          useValue: {
+            selectedWallet$: of(wallet),
+            wallets$: of([wallet]),
+            loadWallets: vi.fn(),
+            selectWallet: vi.fn(),
+          },
+        },
+        { provide: BulletService, useValue: { bullets$: of([]), loading$: of(false), loadByWalletId: vi.fn() } },
+        { provide: InstallmentService, useValue: { creditCards$: of([]) } },
+        { provide: ExpenseService, useValue: { loadByWalletId: vi.fn(), create: vi.fn() } },
+        { provide: PendingReviewService, useValue: { pendingReviews$: of([]), lastSyncReport$: of(null), applySyncResult: vi.fn() } },
+        { provide: SyncService, useValue: { syncing$: of(false), error$: of(null), ingest: vi.fn() } },
+        {
+          provide: AuthService,
+          useValue: {
+            currentUser$: of({ email: 'v@x.com', name: 'V', initials: 'V', emailVerified: true }),
+            logout: vi.fn(),
+            resendConfirmation: vi.fn(),
+          },
+        },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(ShellComponent);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function newTransactionButton(fixture: ComponentFixture<ShellComponent>): HTMLButtonElement {
+    return fixture.nativeElement.querySelector('.ew-btn--primary') as HTMLButtonElement;
+  }
+
+  it('shows the phase banner for a closed selected wallet', async () => {
+    const fixture = await setUpWithWallet({ ...baseWallet, closed: true });
+
+    const banner = fixture.nativeElement.querySelector('app-wallet-phase-banner .wpb-banner');
+    expect(banner?.textContent).toContain('Main wallet is closed');
+  });
+
+  it('shows no phase banner for an open wallet', async () => {
+    const fixture = await setUpWithWallet(baseWallet);
+
+    expect(fixture.nativeElement.querySelector('.wpb-banner')).toBeNull();
+  });
+
+  it('adds the phase to the ticker for a non-open wallet and leaves OPEN unchanged', async () => {
+    const closed = await setUpWithWallet({ ...baseWallet, closed: true });
+    const ticker = closed.nativeElement.querySelector('.ew-ticker') as HTMLElement;
+
+    expect(ticker.querySelector('.ew-ticker-phase')?.textContent?.trim()).toBe('Closed');
+    expect(ticker.getAttribute('aria-label')).toBe('Wallet summary · Closed');
+    expect(ticker.querySelector('.ew-ticker-dot--closed')).toBeTruthy();
+  });
+
+  it('keeps the ticker free of a phase label for an open wallet', async () => {
+    const fixture = await setUpWithWallet(baseWallet);
+
+    expect(fixture.nativeElement.querySelector('.ew-ticker-phase')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.ew-ticker')?.getAttribute('aria-label')).toBe(
+      'Wallet summary · Open',
+    );
+  });
+
+  it.each<[string, Partial<WalletFixture>, string]>([
+    ['CLOSED', { closed: true }, 'This wallet is closed — move it to review to add items.'],
+    ['COMPLETED', { closed: true, state: 'COMPLETED' }, 'Completed wallets are read-only.'],
+    ['PREVIEW', { state: 'PREVIEW' }, 'Preview wallets only accept planned subscriptions.'],
+  ])('disables "New transaction" for a %s wallet and explains why', async (_phase, patch, reason) => {
+    const fixture = await setUpWithWallet({ ...baseWallet, ...patch });
+    const button = newTransactionButton(fixture);
+
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('title')).toBe(reason);
+  });
+
+  it.each<[string, Partial<WalletFixture>]>([
+    ['OPEN', {}],
+    ['REVIEW', { closed: true, state: 'REVIEW' }],
+  ])('keeps "New transaction" enabled for a %s wallet', async (_phase, patch) => {
+    const fixture = await setUpWithWallet({ ...baseWallet, ...patch });
+    const button = newTransactionButton(fixture);
+
+    expect(button.disabled).toBe(false);
+    expect(button.hasAttribute('title')).toBe(false);
+  });
+
+  it('does not open the transaction dialog for a closed wallet (defense in depth)', async () => {
+    const fixture = await setUpWithWallet({ ...baseWallet, closed: true });
+    const openSpy = vi.spyOn(TestBed.inject(MatDialog), 'open');
+
+    (fixture.componentInstance as unknown as { openTransactionDialog: () => void }).openTransactionDialog();
+
+    expect(openSpy).not.toHaveBeenCalled();
+  });
+});

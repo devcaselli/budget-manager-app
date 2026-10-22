@@ -1,9 +1,24 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { BehaviorSubject } from 'rxjs';
+
+import { PreferencesService } from '@core/services/preferences.service';
 
 import { CreateWalletRequest, Wallet } from '../models/wallet';
 import { WalletService } from './wallet.service';
+
+const baseWallet: Wallet = {
+  id: 'wallet-1',
+  description: 'Abril 2026',
+  budget: 5000,
+  remaining: 3200,
+  startDate: '2026-04-01',
+  closedDate: '2026-04-30',
+  closed: true,
+  effectiveMonth: '2026-04',
+  state: 'PRODUCTION',
+};
 
 describe('WalletService', () => {
   let service: WalletService;
@@ -396,37 +411,85 @@ describe('WalletService', () => {
     expect(errors.at(-1)).toBe('Não foi possível atualizar a wallet.');
   });
 
-  it('should reopen a wallet via PATCH /api/wallets/:id', () => {
-    const wallet: Wallet = {
-      id: 'wallet-1',
-      description: 'Abril 2026',
-      budget: 5000,
-      remaining: 3200,
-      startDate: '2026-04-01',
-      closedDate: null,
-      closed: false,
-      effectiveMonth: '2026-04',
-      state: 'PRODUCTION',
-    };
+  it.each(['REVIEW', 'COMPLETED'] as const)('should advance a wallet to %s with a state-only PATCH', (target) => {
+    const updated: Wallet = { ...baseWallet, state: target };
 
-    service.reopen(wallet.id).subscribe((result) => expect(result).toEqual(wallet));
+    service
+      .advancePhase(baseWallet.id, { target, request: { state: target } })
+      .subscribe((result) => expect(result).toEqual(updated));
 
     const request = httpMock.expectOne('/api/wallets/wallet-1');
     expect(request.request.method).toBe('PATCH');
-    expect(request.request.body).toEqual({ closed: false, closedDate: null });
-    request.flush(wallet);
+    expect(request.request.body).toEqual({ state: target });
+    request.flush(updated);
   });
 
-  it('should set error$ when reopen fails', () => {
+  it.each([
+    ['REVIEW', 'Não foi possível mover a wallet para revisão.'],
+    ['COMPLETED', 'Não foi possível concluir a wallet.'],
+  ] as const)('should set error$ when advancing to %s fails', (target, message) => {
     const errors: (string | null)[] = [];
 
     service.error$.subscribe((value) => errors.push(value));
-    service.reopen('wallet-1').subscribe({ error: () => undefined });
+    service
+      .advancePhase('wallet-1', { target, request: { state: target } })
+      .subscribe({ error: () => undefined });
 
     const request = httpMock.expectOne('/api/wallets/wallet-1');
-    request.flush({ message: 'Internal server error' }, { status: 500, statusText: 'Server Error' });
+    request.flush({ detail: 'x' }, { status: 422, statusText: 'Unprocessable Entity' });
 
-    expect(errors.at(-1)).toBe('Não foi possível reabrir a wallet.');
+    expect(errors.at(-1)).toBe(message);
+  });
+
+  describe('applyUpdatedWallet', () => {
+    const other: Wallet = { ...baseWallet, id: 'wallet-2', description: 'Maio 2026' };
+    const advanced: Wallet = { ...baseWallet, state: 'REVIEW' };
+
+    function seed(wallets: Wallet[], selected: Wallet | null): void {
+      (service as unknown as { walletsSubject: BehaviorSubject<readonly Wallet[]> }).walletsSubject.next(wallets);
+      (service as unknown as { selectedWalletSubject: BehaviorSubject<Wallet | null> }).selectedWalletSubject.next(selected);
+    }
+
+    function snapshot(): { wallets: readonly Wallet[]; selected: Wallet | null } {
+      let wallets: readonly Wallet[] = [];
+      let selected: Wallet | null = null;
+      service.wallets$.subscribe((value) => (wallets = value)).unsubscribe();
+      service.selectedWallet$.subscribe((value) => (selected = value)).unsubscribe();
+      return { wallets, selected };
+    }
+
+    it('replaces the wallet by id and preserves the list order', () => {
+      seed([other, baseWallet], null);
+
+      service.applyUpdatedWallet(advanced);
+
+      expect(snapshot().wallets).toEqual([other, advanced]);
+    });
+
+    it('updates the selection when the selected wallet is the updated one', () => {
+      seed([baseWallet, other], baseWallet);
+
+      service.applyUpdatedWallet(advanced);
+
+      expect(snapshot().selected).toEqual(advanced);
+    });
+
+    it('leaves the selection untouched when another wallet is selected', () => {
+      seed([baseWallet, other], other);
+
+      service.applyUpdatedWallet(advanced);
+
+      expect(snapshot().selected).toBe(other);
+    });
+
+    it('keeps a non-favorite selected wallet selected (does not re-run the favorite sync)', () => {
+      TestBed.inject(PreferencesService).favoriteWalletId.set(other.id);
+      seed([baseWallet, other], baseWallet);
+
+      service.applyUpdatedWallet(advanced);
+
+      expect(snapshot().selected?.id).toBe(baseWallet.id);
+    });
   });
 
   it('should promote a wallet to production via PATCH /api/wallets/:id', () => {

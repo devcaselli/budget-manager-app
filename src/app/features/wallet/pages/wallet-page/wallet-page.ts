@@ -11,6 +11,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { finalize } from 'rxjs';
 
 import { BrlCurrencyPipe } from '@shared/pipes/brl-currency.pipe';
+import { todayLocalIsoDate } from '@shared/utils/local-date';
 
 import { WalletDetailComponent } from '../../components/wallet-detail/wallet-detail.component';
 import { WalletFormComponent } from '../../components/wallet-form/wallet-form.component';
@@ -20,6 +21,7 @@ import {
   WalletConfirmDialogData,
 } from '../../components/wallet-confirm-dialog/wallet-confirm-dialog.component';
 import { CreateWalletRequest, Wallet } from '../../models/wallet';
+import { WalletPhaseActionsService } from '../../services/wallet-phase-actions.service';
 import { WalletService } from '../../services/wallet.service';
 import { PreferencesService } from '@core/services/preferences.service';
 
@@ -35,6 +37,7 @@ export class WalletPage {
   private readonly walletService = inject(WalletService);
   private readonly preferences = inject(PreferencesService);
   private readonly dialog = inject(MatDialog);
+  protected readonly phaseActions = inject(WalletPhaseActionsService);
 
   protected readonly favoriteWalletId = this.preferences.favoriteWalletId;
 
@@ -77,24 +80,6 @@ export class WalletPage {
     });
   }
 
-  protected onReopenWallet(wallet: Wallet): void {
-    const data: WalletConfirmDialogData = {
-      titlePrefix: 'Reopen',
-      titleEmphasis: 'wallet?',
-      subtitle: 'It will accept new spending again',
-      messagePrefix: 'You are about to reopen the wallet',
-      walletName: wallet.description ?? 'Unnamed',
-      messageSuffix: 'It will leave the closed state and be spendable again.',
-      confirmLabel: 'Reopen wallet',
-      confirmIcon: 'lock_open',
-      tone: 'positive',
-    };
-
-    this.openConfirmDialog(data).subscribe((confirmed) => {
-      if (confirmed) this.reopenWallet(wallet.id);
-    });
-  }
-
   protected onPromoteWallet(wallet: Wallet): void {
     const data: WalletConfirmDialogData = {
       titlePrefix: 'Move to',
@@ -124,23 +109,13 @@ export class WalletPage {
   }
 
   private sendToReview(id: string): void {
-    const closedDate = new Date().toISOString();
+    const closedDate = todayLocalIsoDate();
 
     this.walletService
       .patch(id, { state: 'REVIEW', closed: true, closedDate })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => this.walletService.loadWallets(),
-        error: () => undefined,
-      });
-  }
-
-  private reopenWallet(id: string): void {
-    this.walletService
-      .reopen(id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => this.walletService.loadWallets(),
+        next: (updated) => this.walletService.applyUpdatedWallet(updated),
         error: () => undefined,
       });
   }
@@ -150,7 +125,7 @@ export class WalletPage {
       .promoteToProduction(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => this.walletService.loadWallets(),
+        next: (updated) => this.walletService.applyUpdatedWallet(updated),
         error: () => undefined,
       });
   }
