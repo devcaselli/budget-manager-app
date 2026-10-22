@@ -20,6 +20,15 @@ import {
 import { DESKTOP_DIALOG_MAX_WIDTH, DESKTOP_DIALOG_WIDTH } from '@shared/constants/dialog.constants';
 import { ExpenseService } from '@features/expense/services/expense.service';
 import { Wallet } from '@features/wallet/models/wallet';
+import {
+  WALLET_PHASE_LABEL,
+  WalletPhase,
+  walletAllows,
+  walletPhaseOf,
+} from '@features/wallet/models/wallet-phase';
+import { WalletPhaseBannerComponent } from '@features/wallet/components/wallet-phase-banner/wallet-phase-banner.component';
+import { WalletPhasePipe } from '@features/wallet/pipes/wallet-phase.pipe';
+import { WalletPhaseActionsService } from '@features/wallet/services/wallet-phase-actions.service';
 import { WalletService } from '@features/wallet/services/wallet.service';
 import { BulletService } from '@features/bullet/services/bullet.service';
 import { Bullet } from '@features/bullet/models/bullet';
@@ -121,13 +130,29 @@ const NAV_GROUP_DEFS: readonly { label: NavGroupLabel; items: readonly NavEntry[
   },
 ];
 
+/** Topbar ticker dot modifier per phase; OPEN keeps the default accent dot. */
+const TICKER_DOT_MODIFIER: Readonly<Record<WalletPhase, string>> = {
+  OPEN: '',
+  CLOSED: 'ew-ticker-dot--closed',
+  REVIEW: 'ew-ticker-dot--review',
+  COMPLETED: 'ew-ticker-dot--done',
+  PREVIEW: 'ew-ticker-dot--preview',
+};
+
+/** Why "New transaction" is disabled, per phase that rejects MANAGE_ITEMS. */
+const ADD_ITEMS_BLOCKED_REASON: Readonly<Partial<Record<WalletPhase, string>>> = {
+  CLOSED: 'This wallet is closed — move it to review to add items.',
+  COMPLETED: 'Completed wallets are read-only.',
+  PREVIEW: 'Preview wallets only accept planned subscriptions.',
+};
+
 /** Standalone Settings entry — footer icon button next to the theme toggle (design), not part of any group. */
 const SETTINGS_NAV: NavEntry = { label: 'Settings', route: '/settings' };
 
 @Component({
   selector: 'app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BrlCurrencyPipe, RouterLink, RouterOutlet],
+  imports: [BrlCurrencyPipe, RouterLink, RouterOutlet, WalletPhaseBannerComponent, WalletPhasePipe],
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',
 })
@@ -144,11 +169,27 @@ export class ShellComponent {
   private readonly syncService = inject(SyncService);
   private readonly toast = inject(ToastService);
   protected readonly prefs = inject(PreferencesService);
+  protected readonly phaseActions = inject(WalletPhaseActionsService);
 
   protected readonly selectedWallet = toSignal(this.walletService.selectedWallet$, {
     initialValue: null,
   });
   protected readonly wallets = toSignal(this.walletService.wallets$, { initialValue: [] });
+
+  protected readonly phaseLabel = WALLET_PHASE_LABEL;
+  protected readonly tickerDotModifier = TICKER_DOT_MODIFIER;
+  protected readonly selectedWalletPhase = computed<WalletPhase | null>(() => {
+    const wallet = this.selectedWallet();
+    return wallet ? walletPhaseOf(wallet) : null;
+  });
+  protected readonly canAddItems = computed(() => {
+    const phase = this.selectedWalletPhase();
+    return phase !== null && walletAllows(phase, 'MANAGE_ITEMS');
+  });
+  protected readonly addItemsBlockedReason = computed<string | null>(() => {
+    const phase = this.selectedWalletPhase();
+    return phase === null || this.canAddItems() ? null : (ADD_ITEMS_BLOCKED_REASON[phase] ?? null);
+  });
 
   protected readonly bullets = toSignal(this.bulletService.bullets$, { initialValue: [] });
   protected readonly bulletsLoading = toSignal(this.bulletService.loading$, { initialValue: false });
@@ -494,7 +535,7 @@ export class ShellComponent {
 
   protected openTransactionDialog(): void {
     const wallet = this.selectedWallet();
-    if (!wallet) return;
+    if (!wallet || !this.canAddItems()) return;
 
     const rawBullets = this.bullets();
     const bullets = rawBullets

@@ -1,0 +1,22 @@
+@if (view(); as banner) {
+  <div class="wpb-banner" [class.wpb-banner--neutral]="banner.tone === 'neutral'" role="status">
+    <div class="wpb-banner-main">
+      <span class="wpb-dot" [class.wpb-dot--pulse]="banner.pulse" aria-hidden="true"></span>
+      <div class="wpb-banner-text">
+        <div class="wpb-banner-title">{{ banner.title }}</div>
+        <div class="wpb-banner-sub">{{ banner.sub }}</div>
+      </div>
+    </div>
+    @if (banner.action; as action) {
+      <div class="wpb-banner-actions">
+        <button
+          type="button"
+          class="wpb-btn"
+          [class.wpb-btn--solid]="action.style === 'solid'"
+          [class.wpb-btn--ghost]="action.style === 'ghost'"
+          (click)="advance.emit()"
+        >{{ action.label }}</button>
+      </div>
+    }
+  </div>
+}
