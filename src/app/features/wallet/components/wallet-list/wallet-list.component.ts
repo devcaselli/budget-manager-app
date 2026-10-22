@@ -2,12 +2,14 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 
 import { BrlCurrencyPipe } from '@shared/pipes/brl-currency.pipe';
 
-import { Wallet, WalletState } from '../../models/wallet';
+import { Wallet } from '../../models/wallet';
+import { WALLET_PHASE_LABEL, WALLET_PHASE_PILL_CLASS } from '../../models/wallet-phase';
+import { WalletPhasePipe } from '../../pipes/wallet-phase.pipe';
 
 @Component({
   selector: 'app-wallet-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BrlCurrencyPipe],
+  imports: [BrlCurrencyPipe, WalletPhasePipe],
   templateUrl: './wallet-list.component.html',
   styleUrl: './wallet-list.component.scss',
 })
@@ -19,8 +21,11 @@ export class WalletListComponent {
   readonly walletSelect = output<Wallet>();
   readonly favoriteToggle = output<Wallet>();
   readonly walletReview = output<Wallet>();
-  readonly walletReopen = output<Wallet>();
+  readonly walletAdvance = output<Wallet>();
   readonly walletPromote = output<Wallet>();
+
+  protected readonly phaseLabel = WALLET_PHASE_LABEL;
+  protected readonly phasePillClass = WALLET_PHASE_PILL_CLASS;
 
   protected isSelected(wallet: Wallet): boolean {
     return this.selectedWalletId() === wallet.id;
@@ -40,34 +45,13 @@ export class WalletListComponent {
     this.walletReview.emit(wallet);
   }
 
-  protected onReopenClick(event: Event, wallet: Wallet): void {
+  protected onAdvanceClick(event: Event, wallet: Wallet): void {
     event.stopPropagation();
-    this.walletReopen.emit(wallet);
+    this.walletAdvance.emit(wallet);
   }
 
   protected onPromoteClick(event: Event, wallet: Wallet): void {
     event.stopPropagation();
     this.walletPromote.emit(wallet);
-  }
-
-  protected canReview(wallet: Wallet): boolean {
-    return wallet.state === 'PRODUCTION' && !wallet.closed;
-  }
-
-  protected canReopen(wallet: Wallet): boolean {
-    return wallet.state === 'PRODUCTION' && wallet.closed;
-  }
-
-  protected canPromote(wallet: Wallet): boolean {
-    return wallet.state === 'PREVIEW';
-  }
-
-  protected walletStateClass(state: WalletState): string {
-    const map: Record<WalletState, string> = {
-      PRODUCTION: 'ew-pill--prod',
-      PREVIEW: 'ew-pill--preview',
-      REVIEW: 'ew-pill--open',
-    };
-    return map[state] ?? '';
   }
 }
