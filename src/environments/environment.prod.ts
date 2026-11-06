@@ -1,4 +1,6 @@
 export const environment = {
   production: true,
-  apiUrl: 'http://localhost:8081',
+  // Same-origin: nginx (nginx.conf) proxies /api/* to the api container,
+  // mirroring proxy.conf.json in dev. No CORS, no host baked into the bundle.
+  apiUrl: '/api',
 } as const;
