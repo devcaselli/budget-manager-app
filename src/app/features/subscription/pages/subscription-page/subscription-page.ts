@@ -10,7 +10,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
-import { BehaviorSubject, debounceTime, of, skip, switchMap, tap } from 'rxjs';
+import { BehaviorSubject, debounceTime, of, switchMap, tap } from 'rxjs';
 import { formatBrl } from '@shared/utils/currency';
 import { CreditCardService } from '@features/credit-card/services/credit-card.service';
 import { TagService } from '@features/tag/services/tag.service';
@@ -35,8 +35,9 @@ import {
 } from '../../models/subscription';
 import { SubscriptionService } from '../../services/subscription.service';
 import { ownerAmountCents } from '../../utils/owner-amount-cents';
+import { todayLocalIsoDate } from '@shared/utils/local-date';
 import { resolveCurrentAmount } from '../../utils/resolve-current-amount';
-import { ShareService } from '@features/share/services/share.service';
+import { SplitShareController } from '@features/share/services/split-share.controller';
 import { WalletService } from '@features/wallet/services/wallet.service';
 
 interface SubscriptionListItem {
@@ -50,6 +51,7 @@ interface SubscriptionListItem {
   readonly flag: SubscriptionFlag;
   readonly isSpecial: boolean;
   readonly amountValue: number;
+  readonly canSplit: boolean;
   readonly amount: string;
   readonly startMonthValue: string;
   readonly startMonth: string;
@@ -80,6 +82,7 @@ const UNKNOWN_TOTAL = '—';
   selector: 'app-subscription-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatIconModule, ReactiveFormsModule],
+  providers: [SplitShareController],
   templateUrl: './subscription-page.html',
   styleUrl: './subscription-page.scss',
 })
@@ -91,7 +94,7 @@ export class SubscriptionPage {
   private readonly subscriptionService = inject(SubscriptionService);
   private readonly walletService = inject(WalletService);
   private readonly tagService = inject(TagService);
-  private readonly shareService = inject(ShareService);
+  private readonly splitShare = inject(SplitShareController);
   private readonly omegaViewerLauncher = inject(OmegaViewerLauncher);
 
   /**
@@ -102,13 +105,6 @@ export class SubscriptionPage {
   private readonly selectedWallet = toSignal(this.walletService.selectedWallet$, {
     initialValue: null,
   });
-
-  /** `null` until a response newer than what the singleton already held arrives: `skip(1)`
-   * drops the replayed value, which may be from an earlier visit. */
-  private readonly ownerShares = toSignal(this.shareService.shares$.pipe(skip(1)), {
-    initialValue: null,
-  });
-  private readonly sharesError = toSignal(this.shareService.error$, { initialValue: null });
 
   protected readonly creditCards = toSignal(this.creditCardService.cards$, { initialValue: [] });
   private readonly subscriptions = toSignal(this.subscriptionService.subscriptions$, {
@@ -191,7 +187,7 @@ export class SubscriptionPage {
    */
   private readonly ownerRatios = computed<ReadonlyMap<string, number> | null>(() => {
     const month = this.selectedWallet()?.effectiveMonth;
-    const shares = this.ownerShares();
+    const shares = this.splitShare.shares();
     if (!month || !shares) return null;
 
     return new Map(
@@ -206,9 +202,7 @@ export class SubscriptionPage {
     );
   });
 
-  protected readonly sharesUnavailable = computed(
-    () => this.ownerShares() === null && this.sharesError() !== null,
-  );
+  protected readonly sharesUnavailable = this.splitShare.unavailable;
 
   protected readonly prodTotals = computed(() => this.totalsFor('PRODUCTION'));
   protected readonly previewTotals = computed(() => this.totalsFor('PREVIEW'));
@@ -219,8 +213,6 @@ export class SubscriptionPage {
     this.creditCardService.loadAll();
     this.subscriptionService.loadSubscriptions();
     this.tagService.loadAll();
-    this.shareService.loadAll();
-
   }
 
   protected submitSubscription(): void {
@@ -279,6 +271,31 @@ export class SubscriptionPage {
     }
 
     this.createSubscription(request);
+  }
+
+  protected onSplitClick(item: SubscriptionListItem): void {
+    const subscription = this.subscriptions().find((sub) => sub.id === item.id);
+    const registeredAmount = subscription && this.registeredAmountOf(subscription);
+    if (!registeredAmount) return;
+
+    this.splitShare.open({
+      sourceType: 'SUBSCRIPTION',
+      id: item.id,
+      name: item.description,
+      currency: item.currency,
+      visibleAmount: item.amountValue,
+      registeredAmount,
+    });
+  }
+
+  /**
+   * Price the API checks a new share against: today's month, not the wallet's. `null` when
+   * no version has started yet, which the API refuses.
+   */
+  private registeredAmountOf(subscription: Subscription): number | null {
+    const month = todayLocalIsoDate().slice(0, 7);
+    const hasStarted = subscription.versions.some((version) => version.effectiveMonth <= month);
+    return hasStarted ? resolveCurrentAmount(subscription.versions, month) : null;
   }
 
   protected editSubscription(sub: SubscriptionListItem): void {
@@ -408,6 +425,8 @@ export class SubscriptionPage {
       flag: sub.flag,
       isSpecial: sub.flag === 'SUBSCRIPTION_DELETE_IGNORE_DATE_VALIDATION',
       amountValue,
+      canSplit:
+        this.registeredAmountOf(sub) !== null && this.splitShare.canSplit('SUBSCRIPTION', sub.id),
       amount: formatAmount(amountValue),
       startMonthValue: sub.startMonth,
       startMonth: this.formatMonth(sub.startMonth),

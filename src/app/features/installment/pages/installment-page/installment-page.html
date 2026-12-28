@@ -190,6 +190,17 @@
                 >
                   <mat-icon aria-hidden="true">visibility</mat-icon>
                 </button>
+                @if (item.canSplit) {
+                  <button
+                    class="installment-action-btn installment-action-btn--split"
+                    type="button"
+                    [attr.aria-label]="'Split ' + item.description"
+                    title="Split installment"
+                    (click)="onSplitClick(item)"
+                  >
+                    Split
+                  </button>
+                }
                 <button
                   class="installment-action-btn"
                   type="button"

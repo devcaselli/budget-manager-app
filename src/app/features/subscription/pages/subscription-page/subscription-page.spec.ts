@@ -15,6 +15,7 @@ import { Share } from '@features/share/models/share';
 import { ShareService } from '@features/share/services/share.service';
 import { OmegaViewerLauncher } from '@shared/components/omega-viewer/omega-viewer-launcher';
 import { OmegaViewerResult } from '@shared/components/omega-viewer/models/omega-viewer-result';
+import { ToastService } from '@shared/services/toast.service';
 import { formatBrl } from '@shared/utils/currency';
 
 import { SubscriptionPage } from './subscription-page';
@@ -564,5 +565,213 @@ describe('SubscriptionPage — owner and full totals', () => {
 
     expect(production()).toEqual(totals(130, 160));
     expect(warning()).toBeNull();
+  });
+});
+
+describe('SubscriptionPage — split button', () => {
+  let fixture: ComponentFixture<SubscriptionPage>;
+  let subscriptionService: FakeSubscriptionService;
+  let walletService: FakeWalletService;
+  let httpMock: HttpTestingController;
+  let createdShare: Share | null;
+  const open = vi.fn((_component: unknown, _config: { data: unknown }) => ({
+    componentInstance: { createdShare: () => createdShare },
+    afterClosed: () => of(createdShare ?? undefined),
+  }));
+  const toast = { show: vi.fn() };
+  const wallet = { id: 'wallet-1', effectiveMonth: '2026-12' } as Wallet;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-15T12:00:00-03:00'));
+    createdShare = null;
+    open.mockClear();
+    toast.show.mockClear();
+    subscriptionService = new FakeSubscriptionService();
+
+    TestBed.configureTestingModule({
+      imports: [SubscriptionPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: SubscriptionService, useValue: subscriptionService },
+        { provide: CreditCardService, useClass: FakeCreditCardService },
+        { provide: TagService, useClass: FakeTagService },
+        { provide: WalletService, useClass: FakeWalletService },
+        { provide: MatDialog, useValue: { open } },
+        { provide: ToastService, useValue: toast },
+      ],
+    });
+    httpMock = TestBed.inject(HttpTestingController);
+    walletService = TestBed.inject(WalletService) as unknown as FakeWalletService;
+    walletService.selectedWallet$.next(wallet);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  function create(overrides: Partial<Subscription> = {}): void {
+    subscriptionService.subscriptions$.next([buildSubscription(overrides)]);
+    fixture = TestBed.createComponent(SubscriptionPage);
+    fixture.detectChanges();
+  }
+
+  function answer(shares: readonly Partial<Share>[]): void {
+    httpMock.expectOne('/api/shares').flush(shares);
+    fixture.detectChanges();
+  }
+
+  function failShares(): void {
+    httpMock.expectOne('/api/shares').flush('boom', { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+  }
+
+  function splitButton(): HTMLButtonElement | null {
+    return (fixture.nativeElement as HTMLElement).querySelector('[aria-label="Split Netflix"]');
+  }
+
+  function openedSource(): unknown {
+    splitButton()!.click();
+    return (open.mock.calls.at(-1)![1].data as { source: unknown }).source;
+  }
+
+  const share = (overrides: Partial<Share> = {}): Partial<Share> => ({
+    id: 'share-1',
+    sourceType: 'SUBSCRIPTION',
+    sourceId: 'sub-1',
+    status: 'ACTIVE',
+    ownerRatio: 0.5,
+    stoppedFromMonth: null,
+    ...overrides,
+  });
+
+  it('is hidden while shares load and shown once they arrive', () => {
+    create();
+    expect(splitButton()).toBeNull();
+
+    answer([]);
+
+    expect(splitButton()?.textContent?.trim()).toBe('Split');
+  });
+
+  it.each([
+    { name: 'active share', overrides: {}, visible: false },
+    { name: 'stopped share', overrides: { stoppedFromMonth: '2026-01' }, visible: false },
+    { name: 'reverted share', overrides: { status: 'REVERTED' as const }, visible: true },
+  ])('$name: visible $visible', (c) => {
+    create();
+    answer([share(c.overrides)]);
+
+    expect(splitButton() !== null).toBe(c.visible);
+  });
+
+  it('stays hidden when the shares fail to load', () => {
+    create();
+    failShares();
+
+    expect(splitButton()).toBeNull();
+  });
+
+  it('is hidden without a wallet', () => {
+    create();
+    answer([]);
+    walletService.selectedWallet$.next(null);
+    fixture.detectChanges();
+
+    expect(splitButton()).toBeNull();
+  });
+
+  it('is hidden for a subscription that has not started today, which the API refuses', () => {
+    walletService.selectedWallet$.next({ ...wallet, effectiveMonth: '2027-01' });
+    create({ startMonth: '2027-01', versions: [{ effectiveMonth: '2027-01', amount: 30 }] });
+    answer([]);
+
+    expect(splitButton()).toBeNull();
+  });
+
+  it('sends the wallet month price as visible and today price as registered', () => {
+    walletService.selectedWallet$.next({ ...wallet, effectiveMonth: '2027-01' });
+    create({
+      versions: [
+        { effectiveMonth: '2026-01', amount: 30 },
+        { effectiveMonth: '2027-01', amount: 45 },
+      ],
+    });
+    answer([]);
+
+    expect(openedSource()).toEqual({
+      sourceType: 'SUBSCRIPTION',
+      id: 'sub-1',
+      name: 'Netflix',
+      currency: 'BRL',
+      visibleAmount: 45,
+      registeredAmount: 30,
+    });
+  });
+
+  it('takes the registered price from the local month at 22h in UTC-3', () => {
+    vi.stubEnv('TZ', 'America/Sao_Paulo');
+    vi.setSystemTime(new Date('2026-12-31T22:00:00-03:00'));
+    expect(new Date().toISOString().slice(0, 7)).toBe('2027-01');
+    create({
+      versions: [
+        { effectiveMonth: '2026-01', amount: 30 },
+        { effectiveMonth: '2027-01', amount: 45 },
+      ],
+    });
+    answer([]);
+
+    expect(openedSource()).toMatchObject({ registeredAmount: 30 });
+  });
+
+  it('reloads shares after creating and toasts', () => {
+    create();
+    answer([]);
+    createdShare = share() as Share;
+    const payers = vi.spyOn(walletService, 'findPayersByWalletId');
+
+    splitButton()!.click();
+    fixture.detectChanges();
+
+    expect(toast.show).toHaveBeenCalledWith('Split created');
+    expect(payers).toHaveBeenCalledWith('wallet-1');
+    answer([share()]);
+    expect(splitButton()).toBeNull();
+  });
+
+  it('R3-06: a partial list left by create() after a failed load is not treated as full', () => {
+    create({ versions: [{ effectiveMonth: '2026-01', amount: 30 }] });
+    failShares();
+    const shareService = TestBed.inject(ShareService);
+
+    shareService
+      .create({
+        walletId: 'wallet-1',
+        sourceType: 'SUBSCRIPTION',
+        sourceId: 'other',
+        totalAmount: 10,
+        currency: 'BRL',
+        ownerShare: 5,
+        quotas: [],
+      })
+      .subscribe();
+    httpMock.expectOne('/api/shares').flush(share({ id: 'share-2', sourceId: 'other' }));
+    fixture.detectChanges();
+
+    expect(splitButton()).toBeNull();
+    expect(fixture.nativeElement.querySelector('.ew-head-meta span').textContent).toContain('—');
+  });
+
+  it('keeps totals and buttons unavailable when the reload after creating fails', () => {
+    create();
+    answer([]);
+    createdShare = share() as Share;
+    splitButton()!.click();
+    failShares();
+
+    expect(splitButton()).toBeNull();
+    expect(fixture.nativeElement.querySelector('.ew-alert')).not.toBeNull();
   });
 });

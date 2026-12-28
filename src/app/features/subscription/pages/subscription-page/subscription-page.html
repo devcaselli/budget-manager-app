@@ -151,6 +151,17 @@
                 >
                   <mat-icon aria-hidden="true">visibility</mat-icon>
                 </button>
+                @if (sub.canSplit) {
+                  <button
+                    class="sub-action-btn sub-action-btn--split"
+                    type="button"
+                    [attr.aria-label]="'Split ' + sub.description"
+                    title="Split subscription"
+                    (click)="onSplitClick(sub)"
+                  >
+                    Split
+                  </button>
+                }
                 <button
                   class="sub-action-btn"
                   type="button"

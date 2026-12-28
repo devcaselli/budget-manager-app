@@ -1,17 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import {
-  BehaviorSubject,
-  catchError,
-  EMPTY,
-  finalize,
-  Observable,
-  of,
-  ReplaySubject,
-  Subject,
-  switchMap,
-  tap,
-} from 'rxjs';
+import { BehaviorSubject, catchError, EMPTY, finalize, Observable, of, ReplaySubject, Subject, switchMap, tap } from 'rxjs';
 
 import { environment } from '@environments/environment';
 
@@ -37,6 +26,10 @@ export class ShareService {
   private readonly loadByWalletIdTrigger$ = new Subject<string | null>();
 
   readonly shares$ = this.sharesSubject.asObservable();
+  private readonly loadedSubject = new Subject<void>();
+  /** One emission per successful `loadAll()`. `shares$` alone cannot tell a full list from
+   * the partial one `create()` leaves behind when no load has succeeded yet. */
+  readonly loaded$ = this.loadedSubject.asObservable();
   readonly loading$ = this.loadingSubject.asObservable();
   readonly saving$ = this.savingSubject.asObservable();
   readonly reverting$ = this.revertingSubject.asObservable();
@@ -108,7 +101,10 @@ export class ShareService {
     this.http
       .get<Share[]>(this.sharesUrl)
       .pipe(
-        tap((shares) => this.sharesSubject.next(shares)),
+        tap((shares) => {
+          this.sharesSubject.next(shares);
+          this.loadedSubject.next();
+        }),
         catchError(() => {
           this.errorSubject.next('Não foi possível carregar os compartilhamentos.');
           return EMPTY;

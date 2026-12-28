@@ -22,6 +22,7 @@ import {
   TagPickerDialogResult,
 } from '@shared/components/tag-picker-dialog/tag-picker-dialog.component';
 import { DESKTOP_DIALOG_MAX_WIDTH, DESKTOP_DIALOG_WIDTH } from '@shared/constants/dialog.constants';
+import { SplitShareController } from '@features/share/services/split-share.controller';
 import { countInstallments, InstallmentCount } from '@shared/utils/installment-count';
 import { matchesNameOrTag } from '@shared/utils/search-filter';
 import { TagChip, toTagChips } from '@shared/utils/tag-chips';
@@ -71,6 +72,8 @@ interface InstallmentListItem {
   readonly totalInstallments: number;
   readonly progressPct: number;
   readonly originalInstallmentValue: number;
+  readonly originalValue: number;
+  readonly canSplit: boolean;
   readonly installmentValue: number;
   readonly remainingAmount: number;
   readonly lastInstallmentDate: string;
@@ -99,6 +102,7 @@ const MONTH_LABEL_FORMAT = new Intl.DateTimeFormat('en-US', { month: '2-digit', 
   selector: 'app-installment-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [BrlCurrencyPipe, MatIconModule, ReactiveFormsModule],
+  providers: [SplitShareController],
   templateUrl: './installment-page.html',
   styleUrl: './installment-page.scss',
 })
@@ -109,6 +113,7 @@ export class InstallmentPage {
   private readonly walletService = inject(WalletService);
   private readonly tagService = inject(TagService);
   private readonly omegaViewerLauncher = inject(OmegaViewerLauncher);
+  private readonly splitShare = inject(SplitShareController);
 
   private readonly installments = toSignal(this.installmentService.installments$, { initialValue: [] });
   private readonly allInstallments = toSignal(this.installmentService.allInstallments$, { initialValue: [] });
@@ -286,6 +291,20 @@ export class InstallmentPage {
   }
 
   // ── Dialog actions ────────────────────────────────────────────────────────
+
+  protected onSplitClick(item: InstallmentListItem): void {
+    this.splitShare.open(
+      {
+        sourceType: 'INSTALLMENT',
+        id: item.id,
+        name: item.description,
+        currency: item.currency,
+        originalValue: item.originalValue,
+        installmentValue: item.originalInstallmentValue,
+      },
+      () => this.installmentService.loadByWalletId(this.selectedWallet()?.id ?? null),
+    );
+  }
 
   protected onNewClick(): void {
     if (!this.canOpenCreateDialog()) {
@@ -549,6 +568,8 @@ export class InstallmentPage {
       totalInstallments: inst.installmentNumber,
       progressPct,
       originalInstallmentValue: inst.installmentValue,
+      originalValue: inst.originalValue,
+      canSplit: this.splitShare.canSplit('INSTALLMENT', inst.id),
       installmentValue: effectiveInstallmentValue,
       remainingAmount: effectiveInstallmentValue * Math.max(remaining, 0),
       lastInstallmentDate: this.formatMonthKey(inst.lastInstallmentDate),

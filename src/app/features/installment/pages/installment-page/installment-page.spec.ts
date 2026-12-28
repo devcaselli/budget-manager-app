@@ -1,6 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { InteractiveShareDialogComponent } from '@features/share/components/interactive-share-dialog/interactive-share-dialog.component';
+import { Share } from '@features/share/models/share';
+import { ToastService } from '@shared/services/toast.service';
 import { MatDialog } from '@angular/material/dialog';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
 
@@ -597,4 +600,153 @@ describe('InstallmentPage — progress follows the wallet month', () => {
     expect(page.listItems()[0]?.currentInstallment).toBe(5);
     expect(page.scheduleMonths()[0]?.label).toBe('02/27');
   });
+});
+
+describe('InstallmentPage — split button', () => {
+  let fixture: ComponentFixture<InstallmentPage>;
+  let installmentService: FakeInstallmentService;
+  let walletService: FakeWalletService;
+  let httpMock: HttpTestingController;
+  let createdShare: Share | null;
+  let dialogResult: Share | undefined;
+  const open = vi.fn(() => ({
+    componentInstance: { createdShare: () => createdShare },
+    afterClosed: () => of(dialogResult),
+  }));
+  const toast = { show: vi.fn() };
+  const wallet = { id: 'wallet-1', effectiveMonth: '2026-03' } as Wallet;
+
+  beforeEach(() => {
+    createdShare = null;
+    dialogResult = undefined;
+    open.mockClear();
+    toast.show.mockClear();
+    installmentService = new FakeInstallmentService();
+    walletService = new FakeWalletService();
+
+    TestBed.configureTestingModule({
+      imports: [InstallmentPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: InstallmentService, useValue: installmentService },
+        { provide: TagService, useValue: new FakeTagService() },
+        { provide: WalletService, useValue: walletService },
+        { provide: MatDialog, useValue: { open } },
+        { provide: ToastService, useValue: toast },
+      ],
+    });
+    httpMock = TestBed.inject(HttpTestingController);
+    walletService.selectedWallet$.next(wallet);
+    installmentService.installments$.next([
+      buildInstallment({ shared: true, effectiveInstallmentValue: 50 }),
+    ]);
+    fixture = TestBed.createComponent(InstallmentPage);
+    fixture.detectChanges();
+  });
+
+  function answer(shares: readonly Partial<Share>[]): void {
+    httpMock.expectOne('/api/shares').flush(shares);
+    fixture.detectChanges();
+  }
+
+  function splitButton(): HTMLButtonElement | null {
+    return (fixture.nativeElement as HTMLElement).querySelector('[aria-label="Split Notebook"]');
+  }
+
+  const share = (overrides: Partial<Share>): Partial<Share> => ({
+    id: 'share-1',
+    sourceType: 'INSTALLMENT',
+    sourceId: 'inst-1',
+    status: 'ACTIVE',
+    stoppedFromMonth: null,
+    ...overrides,
+  });
+
+  it('is hidden while shares load and shown once they arrive empty', () => {
+    expect(splitButton()).toBeNull();
+
+    answer([]);
+
+    expect(splitButton()?.textContent?.trim()).toBe('Split');
+  });
+
+  it.each([
+    { name: 'active share', shares: [share({})], visible: false },
+    { name: 'stopped share', shares: [share({ stoppedFromMonth: '2026-01' })], visible: false },
+    { name: 'reverted share', shares: [share({ status: 'REVERTED' })], visible: true },
+    { name: 'share of another type', shares: [share({ sourceType: 'EXPENSE' })], visible: true },
+  ])('$name: visible $visible', (c) => {
+    answer(c.shares);
+
+    expect(splitButton() !== null).toBe(c.visible);
+  });
+
+  it('stays hidden when the shares fail to load', () => {
+    httpMock.expectOne('/api/shares').flush('boom', { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+
+    expect(splitButton()).toBeNull();
+  });
+
+  it('is hidden without a wallet', () => {
+    answer([]);
+    walletService.selectedWallet$.next(null);
+    fixture.detectChanges();
+
+    expect(splitButton()).toBeNull();
+  });
+
+  it('opens the dialog with the full values, not the effective ones', () => {
+    answer([]);
+    splitButton()!.click();
+
+    expect(open).toHaveBeenCalledWith(
+      InteractiveShareDialogComponent,
+      expect.objectContaining({
+        data: {
+          walletId: 'wallet-1',
+          payers: [],
+          source: {
+            sourceType: 'INSTALLMENT',
+            id: 'inst-1',
+            name: 'Notebook',
+            currency: 'BRL',
+            originalValue: 1000,
+            installmentValue: 100,
+          },
+        },
+      }),
+    );
+  });
+
+  it('does nothing when the dialog closes without creating', () => {
+    answer([]);
+    installmentService.loadByWalletId.mockClear();
+    splitButton()!.click();
+
+    httpMock.expectNone('/api/shares');
+    expect(installmentService.loadByWalletId).not.toHaveBeenCalled();
+    expect(toast.show).not.toHaveBeenCalled();
+  });
+
+  it.each(['result', 'closed without result'])(
+    'reloads shares, payers and installments after creating (%s)',
+    (how) => {
+      answer([]);
+      installmentService.loadByWalletId.mockClear();
+      const payers = vi.spyOn(walletService, 'findPayersByWalletId');
+      createdShare = share({}) as Share;
+      dialogResult = how === 'result' ? createdShare : undefined;
+
+      splitButton()!.click();
+      fixture.detectChanges();
+
+      expect(payers).toHaveBeenCalledWith('wallet-1');
+      expect(installmentService.loadByWalletId).toHaveBeenCalledWith('wallet-1');
+      expect(toast.show).toHaveBeenCalledWith('Split created');
+      answer([share({})]);
+      expect(splitButton()).toBeNull();
+    },
+  );
 });
