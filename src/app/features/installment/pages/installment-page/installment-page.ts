@@ -28,6 +28,7 @@ import { TagChip, toTagChips } from '@shared/utils/tag-chips';
 import { OmegaViewerLauncher } from '@shared/components/omega-viewer/omega-viewer-launcher';
 
 import { InstallmentService } from '../../services/installment.service';
+import { resolveEffectiveInstallmentValue } from '../../utils/resolve-effective-installment-value';
 import { Installment, InstallmentSortOrder, PatchInstallmentRequest, SaveInstallmentRequest } from '../../models/installment';
 import {
   InstallmentDeleteDialogComponent,
@@ -526,7 +527,7 @@ export class InstallmentPage {
   ): InstallmentListItem {
     const current = this.elapsedCharges(inst);
     const remaining = inst.installmentNumber - current;
-    const effectiveInstallmentValue = this.resolveEffectiveInstallmentValue(inst);
+    const effectiveInstallmentValue = resolveEffectiveInstallmentValue(inst);
     const progressPct =
       inst.installmentNumber > 0
         ? Math.min(Math.round((current / inst.installmentNumber) * 100), 100)
@@ -567,20 +568,14 @@ export class InstallmentPage {
   private computeOutstanding(installments: readonly Installment[]): number {
     return installments.reduce((acc, inst) => {
       const remaining = this.remainingCharges(inst);
-      return acc + this.resolveEffectiveInstallmentValue(inst) * remaining;
+      return acc + resolveEffectiveInstallmentValue(inst) * remaining;
     }, 0);
   }
 
   private computeThisCycle(installments: readonly Installment[]): number {
     return installments
       .filter((inst) => this.isActiveInMonth(inst, this.currentMonthKey()))
-      .reduce((acc, inst) => acc + this.resolveEffectiveInstallmentValue(inst), 0);
-  }
-
-  private resolveEffectiveInstallmentValue(inst: Installment): number {
-    return Number.isFinite(inst.effectiveInstallmentValue)
-      ? inst.effectiveInstallmentValue
-      : inst.installmentValue;
+      .reduce((acc, inst) => acc + resolveEffectiveInstallmentValue(inst), 0);
   }
 
   private elapsedCharges(inst: Installment): number {

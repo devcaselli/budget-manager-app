@@ -14,6 +14,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { BulletService } from '@features/bullet/services/bullet.service';
 import { ExpenseService } from '@features/expense/services/expense.service';
 import { InstallmentService } from '@features/installment/services/installment.service';
+import { resolveEffectiveInstallmentValue } from '@features/installment/utils/resolve-effective-installment-value';
 import { SubscriptionService } from '@features/subscription/services/subscription.service';
 import { WalletService } from '@features/wallet/services/wallet.service';
 import {
@@ -213,11 +214,11 @@ export class DashboardPage implements OnInit {
     };
   });
 
+  /** The id check keeps the previous wallet's list out while the next one is still loading. */
   protected readonly subsCurrentWalletSpent = computed(() => {
-    const key = this.currentMonthKey();
-    const walletMonthMap = this.walletEffectiveMonthMap();
-    return this.allExpenses()
-      .filter((e) => (walletMonthMap.get(e.walletId) ?? null) === key)
+    const walletId = this.selectedWallet()?.id;
+    return this.expenses()
+      .filter((e) => e.walletId === walletId)
       .reduce((sum, e) => sum + Number(e.cost), 0);
   });
 
@@ -396,7 +397,7 @@ export class DashboardPage implements OnInit {
     const key = this.currentMonthKey();
     return this.installments()
       .filter((inst) => key >= inst.sourceEffectiveMonth && key <= inst.lastInstallmentDate)
-      .reduce((acc, inst) => acc + Number(inst.installmentValue), 0);
+      .reduce((acc, inst) => acc + Number(resolveEffectiveInstallmentValue(inst)), 0);
   });
 
   protected readonly installmentsActiveCount = computed(

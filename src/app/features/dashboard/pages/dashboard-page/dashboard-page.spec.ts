@@ -36,6 +36,17 @@ const PAST = wallet('2026-09');
 const PRESENT = wallet('2026-12');
 const FUTURE = wallet('2027-03');
 
+const OLD = wallet('2025-03');
+const TWIN = { ...PRESENT, id: 'wallet-twin' };
+
+const EXPENSES = [
+  { walletId: OLD.id, cost: 600, purchaseDate: '2025-03-10' },
+  { walletId: PAST.id, cost: 10, purchaseDate: '2026-09-10' },
+  { walletId: PRESENT.id, cost: 20, purchaseDate: '2026-12-01' },
+  { walletId: TWIN.id, cost: 40, purchaseDate: '2026-12-02' },
+  { walletId: FUTURE.id, cost: 70, purchaseDate: '2026-12-03' },
+];
+
 const EXPECTED = [
   { selected: PAST, total: 0, count: 0, subs: 0, pct: '0.0', spent: 10 },
   { selected: PRESENT, total: 150, count: 2, subs: 30, pct: '3.0', spent: 20 },
@@ -44,6 +55,7 @@ const EXPECTED = [
 
 describe('DashboardPage — cycle figures follow the wallet month', () => {
   let selectedWallet$: BehaviorSubject<Wallet | null>;
+  let expenses$: BehaviorSubject<readonly (typeof EXPENSES)[number][]>;
 
   function read(page: CycleFigures) {
     return {
@@ -64,13 +76,14 @@ describe('DashboardPage — cycle figures follow the wallet month', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     selectedWallet$ = new BehaviorSubject<Wallet | null>(null);
+    expenses$ = new BehaviorSubject<readonly (typeof EXPENSES)[number][]>([]);
 
     TestBed.configureTestingModule({
       imports: [DashboardPage],
       providers: [
         {
           provide: WalletService,
-          useValue: { selectedWallet$, wallets$: new BehaviorSubject([PAST, PRESENT, FUTURE]) },
+          useValue: { selectedWallet$, wallets$: new BehaviorSubject([OLD, PAST, PRESENT, TWIN, FUTURE]) },
         },
         {
           provide: BulletService,
@@ -79,17 +92,14 @@ describe('DashboardPage — cycle figures follow the wallet month', () => {
         {
           provide: ExpenseService,
           useValue: {
-            expenses$: new BehaviorSubject([]),
-            allExpenses$: new BehaviorSubject(
-              [
-                { walletId: PAST.id, cost: 10 },
-                { walletId: PRESENT.id, cost: 20 },
-                { walletId: FUTURE.id, cost: 70 },
-              ].map((e) => ({ ...e, purchaseDate: '2026-12-01' })),
-            ),
+            expenses$,
+            // /expenses/mine is cut at 12 months: the old wallet is not in it.
+            allExpenses$: new BehaviorSubject(EXPENSES.filter((e) => e.walletId !== OLD.id)),
             loading$: new BehaviorSubject(false),
             loadMine: vi.fn(),
-            loadByWalletId: vi.fn(),
+            loadByWalletId: vi.fn((walletId: string | null) =>
+              expenses$.next(EXPENSES.filter((e) => e.walletId === walletId)),
+            ),
           },
         },
         {
@@ -153,9 +163,50 @@ describe('DashboardPage — cycle figures follow the wallet month', () => {
 
       for (const { selected, ...figures } of EXPECTED) {
         selectedWallet$.next(selected);
+        TestBed.tick();
         expect(read(page)).toEqual(figures);
       }
     });
+  });
+
+  it('sums the spend of a wallet older than the 12-month expense window', () => {
+    selectedWallet$.next(OLD);
+
+    expect(createPage().subsCurrentWalletSpent()).toBe(600);
+  });
+
+  it('keeps wallets of the same month apart', () => {
+    selectedWallet$.next(PRESENT);
+    const page = createPage();
+    expect(page.subsCurrentWalletSpent()).toBe(20);
+
+    selectedWallet$.next(TWIN);
+    TestBed.tick();
+
+    expect(page.subsCurrentWalletSpent()).toBe(40);
+  });
+
+  it('ignores the previous wallet expenses while the next list is loading', () => {
+    selectedWallet$.next(PRESENT);
+    const page = createPage();
+
+    selectedWallet$.next(TWIN);
+
+    expect(page.subsCurrentWalletSpent()).toBe(0);
+  });
+
+  it("sums only the owner's part of a split installment, else the face value", () => {
+    const installments$ = TestBed.inject(InstallmentService).allInstallments$ as BehaviorSubject<
+      readonly unknown[]
+    >;
+    const month = { sourceEffectiveMonth: '2026-12', lastInstallmentDate: '2026-12' };
+    installments$.next([
+      { ...month, installmentValue: 100, effectiveInstallmentValue: 40 },
+      { ...month, installmentValue: 50 },
+    ]);
+    selectedWallet$.next(PRESENT);
+
+    expect(createPage().installmentsCycleTotal()).toBe(90);
   });
 
   it('falls back to the browser month while no wallet is selected', () => {
