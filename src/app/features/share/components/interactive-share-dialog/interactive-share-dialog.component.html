@@ -1,7 +1,9 @@
 <div class="isd__head" mat-dialog-title>
   <div>
-    <h2 class="isd__title">Split <em>expense</em></h2>
-    <p class="isd__subtitle">{{ data.expense.name }} · {{ data.expense.cost | brlCurrency }}</p>
+    <h2 class="isd__title">Split <em>{{ data.source.sourceType.toLowerCase() }}</em></h2>
+    <p class="isd__subtitle">
+      {{ data.source.name }} · {{ maxAmount | brlCurrency }}{{ isMonthly ? '/mo' : '' }}
+    </p>
   </div>
   <button class="isd__close" type="button" mat-dialog-close aria-label="Close">×</button>
 </div>
@@ -42,7 +44,7 @@
             type="button"
             role="tab"
             [class.is-active]="modeValue() === 'EXISTING'"
-            [disabled]="data.payers.length === 0"
+            [disabled]="payers.length === 0"
             (click)="selectMode('EXISTING')"
           >Existing payer</button>
           <button
@@ -51,21 +53,23 @@
             [class.is-active]="modeValue() === 'NEW'"
             (click)="selectMode('NEW')"
           >New</button>
-          <button
-            type="button"
-            role="tab"
-            [class.is-active]="modeValue() === 'TRANSIENT'"
-            (click)="selectMode('TRANSIENT')"
-          >One-off</button>
+          @if (allowsOneOff) {
+            <button
+              type="button"
+              role="tab"
+              [class.is-active]="modeValue() === 'TRANSIENT'"
+              (click)="selectMode('TRANSIENT')"
+            >One-off</button>
+          }
         </div>
 
         @switch (modeValue()) {
           @case ('EXISTING') {
-            @if (data.payers.length === 0) {
+            @if (payers.length === 0) {
               <p class="isd__empty">This wallet has no payers yet. Use "New payer" instead.</p>
             } @else {
               <ul class="isd__payer-list">
-                @for (payer of data.payers; track payer.id) {
+                @for (payer of payers; track payer.id) {
                   <li>
                     <button type="button" class="isd__payer-option" (click)="selectPayer(payer.id)">
                       <!-- D11: initial-avatar disc. Decorative — the full name follows it,
@@ -139,19 +143,21 @@
         </p>
 
         <div class="ew-field">
-          <label for="isd-amount">Amount {{ payerDisplayName() }} pays *</label>
+          <label for="isd-amount">
+            {{ isMonthly ? 'Monthly amount' : 'Amount' }} {{ payerDisplayName() }} pays *
+          </label>
           <input
             id="isd-amount"
             class="ew-input ew-input--boxed ew-input--money"
             type="number"
             min="0.01"
             step="0.01"
-            [max]="data.expense.cost"
+            [max]="maxAmount"
             formControlName="amount"
           />
           @if (form.controls.amount.touched && form.controls.amount.invalid) {
             <p class="isd__error">
-              Enter a value between R$ 0,01 and {{ data.expense.cost | brlCurrency }}.
+              Enter a value between R$ 0,01 and {{ maxAmount | brlCurrency }}.
             </p>
           }
         </div>
@@ -173,6 +179,13 @@
             <span>You pay</span>
             <b>{{ ownerAmount() | brlCurrency }}</b>
           </div>
+          @if (showsRegistered) {
+            <p class="isd__hint isd__registered">
+              {{ data.source.sourceType === 'INSTALLMENT' ? 'Whole purchase' : 'Recorded at the current price' }}
+              {{ registeredTotal | brlCurrency }}: {{ payerDisplayName() }}
+              {{ registered().payer | brlCurrency }} · you {{ registered().owner | brlCurrency }}
+            </p>
+          }
         </div>
 
         @if (isFullyPassedOn()) {
@@ -192,8 +205,8 @@
         <div class="isd__success-icon"><mat-icon aria-hidden="true">check_circle</mat-icon></div>
         <p class="isd__success-title">Share created</p>
         <p class="isd__success-detail">
-          {{ payerDisplayName() }} owes {{ (form.controls.amount.value || 0) | brlCurrency }} ·
-          you owe {{ ownerAmount() | brlCurrency }}
+          {{ payerDisplayName() }} owes {{ (form.controls.amount.value || 0) | brlCurrency }}{{ isMonthly ? '/mo' : '' }} ·
+          you owe {{ ownerAmount() | brlCurrency }}{{ isMonthly ? '/mo' : '' }}
         </p>
       </div>
     }

@@ -5,6 +5,7 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 
 import { Payer } from '@features/payer/models/payer';
 import { Share } from '@features/share/models/share';
+import { ShareSplitSource } from '@features/share/models/share-split-source';
 
 import {
   InteractiveShareDialogComponent,
@@ -60,7 +61,7 @@ describe('InteractiveShareDialogComponent', () => {
     dialogRef = { close: vi.fn<(result?: Share) => void>() };
     dialogData = {
       walletId: 'wallet-1',
-      expense: { id: 'expense-1', name: 'Groceries', cost: 100, currency: 'BRL' },
+      source: { sourceType: 'EXPENSE', id: 'expense-1', name: 'Groceries', cost: 100, currency: 'BRL' },
       payers,
     };
 
@@ -292,5 +293,151 @@ describe('InteractiveShareDialogComponent', () => {
     setup();
     dialogRef.close();
     expect(dialogRef.close).toHaveBeenCalledWith();
+  });
+});
+
+describe('InteractiveShareDialogComponent — installment and subscription sources', () => {
+  let fixture: ComponentFixture<InteractiveShareDialogComponent>;
+  let component: InteractiveShareDialogComponent;
+  let httpMock: HttpTestingController;
+
+  const notebook: ShareSplitSource = {
+    sourceType: 'INSTALLMENT',
+    id: 'inst-1',
+    name: 'Notebook',
+    currency: 'BRL',
+    originalValue: 1000,
+    installmentValue: 333.33,
+  };
+
+  function subscription(registeredAmount: number): ShareSplitSource {
+    return {
+      sourceType: 'SUBSCRIPTION',
+      id: 'sub-1',
+      name: 'Netflix',
+      currency: 'BRL',
+      visibleAmount: 60,
+      registeredAmount,
+    };
+  }
+
+  function setup(source: ShareSplitSource, payers: readonly Payer[] = [buildPayer()]): void {
+    TestBed.configureTestingModule({
+      imports: [InteractiveShareDialogComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: MatDialogRef, useValue: { close: vi.fn() } },
+        { provide: MAT_DIALOG_DATA, useValue: { walletId: 'wallet-1', source, payers } },
+      ],
+    });
+    fixture = TestBed.createComponent(InteractiveShareDialogComponent);
+    component = fixture.componentInstance;
+    httpMock = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+  }
+
+  function submitAmount(amount: number): unknown {
+    component['selectPayer']('payer-1');
+    component['form'].controls.amount.setValue(amount);
+    fixture.detectChanges();
+    component['submit']();
+    const request = httpMock.expectOne('/api/shares');
+    request.flush(buildShare());
+    return request.request.body;
+  }
+
+  function text(): string {
+    return (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
+  }
+
+  afterEach(() => httpMock.verify());
+
+  it.each([
+    { typed: 111.11, payer: 333.33, owner: 666.67 },
+    { typed: 100, payer: 300, owner: 700 },
+    { typed: 333.33, payer: 1000, owner: 0 },
+  ])('installment: $typed/mo of 333.33 sends quota $payer and owner $owner', (c) => {
+    setup(notebook);
+
+    expect(submitAmount(c.typed)).toEqual({
+      walletId: 'wallet-1',
+      sourceType: 'INSTALLMENT',
+      sourceId: 'inst-1',
+      totalAmount: 1000,
+      currency: 'BRL',
+      ownerShare: c.owner,
+      quotas: [{ payerId: 'payer-1', amount: c.payer }],
+    });
+  });
+
+  it('installment: shortcuts and limit are over the monthly charge', () => {
+    setup(notebook);
+
+    expect(component['amountShortcuts'].map((s) => s.value)).toEqual([166.67, 333.33, 111.11]);
+    component['form'].controls.amount.setValue(333.34);
+    expect(component['form'].controls.amount.valid).toBe(false);
+  });
+
+  it('installment: shows the matching amounts over the whole purchase', () => {
+    setup(notebook);
+    component['selectPayer']('payer-1');
+    component['form'].controls.amount.setValue(111.11);
+    fixture.detectChanges();
+
+    expect(text()).toContain('Whole purchase');
+    expect(text()).toContain('333,33');
+    expect(text()).toContain('666,67');
+  });
+
+  it('installment: offers no one-off tab and no transient payer', () => {
+    setup(notebook, [
+      buildPayer(),
+      buildPayer({ id: 'payer-2', name: 'Once', type: 'TRANSIENT' }),
+    ]);
+
+    expect(text()).not.toContain('One-off');
+    expect(text()).toContain('Maria');
+    expect(text()).not.toContain('Once');
+  });
+
+  it('subscription with the same price: sends the typed amounts', () => {
+    setup(subscription(60));
+
+    expect(submitAmount(20)).toEqual({
+      walletId: 'wallet-1',
+      sourceType: 'SUBSCRIPTION',
+      sourceId: 'sub-1',
+      totalAmount: 60,
+      currency: 'BRL',
+      ownerShare: 40,
+      quotas: [{ payerId: 'payer-1', amount: 20 }],
+    });
+    expect(text()).not.toContain('Recorded at the current price');
+  });
+
+  it('subscription with a different current price: keeps the proportion and says so', () => {
+    setup(subscription(70));
+    component['selectPayer']('payer-1');
+    component['form'].controls.amount.setValue(20);
+    fixture.detectChanges();
+    expect(text()).toContain('Recorded at the current price');
+    expect(text()).toContain('70,00');
+
+    expect(submitAmount(20)).toEqual({
+      walletId: 'wallet-1',
+      sourceType: 'SUBSCRIPTION',
+      sourceId: 'sub-1',
+      totalAmount: 70,
+      currency: 'BRL',
+      ownerShare: 46.67,
+      quotas: [{ payerId: 'payer-1', amount: 23.33 }],
+    });
+  });
+
+  it('subscription: paying the whole visible price passes on the whole current price', () => {
+    setup(subscription(70));
+
+    expect(submitAmount(60)).toMatchObject({ ownerShare: 0, quotas: [{ amount: 70 }] });
   });
 });

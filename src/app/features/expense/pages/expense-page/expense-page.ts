@@ -756,7 +756,13 @@ export class ExpensePage implements AfterViewChecked {
           maxWidth: DESKTOP_DIALOG_MAX_WIDTH,
           data: {
             walletId: wallet.id,
-            expense: { id: expense.id, name: expense.name, cost: expense.cost, currency: 'BRL' },
+            source: {
+              sourceType: 'EXPENSE',
+              id: expense.id,
+              name: expense.name,
+              cost: expense.cost,
+              currency: 'BRL',
+            },
             payers: this.walletPayers(),
           },
         },

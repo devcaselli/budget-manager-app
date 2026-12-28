@@ -21,6 +21,8 @@ import { Payer } from '@features/payer/models/payer';
 import { PayerService } from '@features/payer/services/payer.service';
 import { CreateShareRequest, Share } from '@features/share/models/share';
 import { ShareService } from '@features/share/services/share.service';
+import { ShareSplitSource } from '@features/share/models/share-split-source';
+import { roundCents, splitBasisOf, splitTotals } from '@features/share/utils/split-amounts';
 
 /**
  * Task 5 (frontend-tasks.md, improvement-shares) decision: this dialog deliberately does
@@ -34,8 +36,8 @@ import { ShareService } from '@features/share/services/share.service';
  *    without doing the arithmetic yourself; that value is zero at N=1. `ownerAmount()`
  *    (below) is already auto-computed as `cost - amount`, which is the whole point PERCENT
  *    mode would otherwise buy.
- * 2. It's the highest-risk place to add it. This dialog creates EXPENSE-sourced shares
- *    exclusively (`buildRequest()`'s `sourceType: 'EXPENSE'`) — the one source type
+ * 2. It's the highest-risk place to add it. This dialog creates EXPENSE, INSTALLMENT and
+ *    SUBSCRIPTION shares (see `ShareSplitSource`), and EXPENSE is the one source type
  *    affected by the `Expense.pay()` cent-exact debt (see
  *    `expense_pay_cent_exact_blocks_percentage_shares` in the tech-debt wiki). Adding a
  *    percent→R$ conversion here, of all places, would plant that bug in the app's
@@ -51,16 +53,9 @@ import { ShareService } from '@features/share/services/share.service';
  * extracts the backend's `detail` field instead of always showing the generic one) — no
  * production code change was needed; this file's only diff for Task 5 is this comment.
  */
-export interface InteractiveShareDialogExpense {
-  readonly id: string;
-  readonly name: string;
-  readonly cost: number;
-  readonly currency: string;
-}
-
 export interface InteractiveShareDialogData {
   readonly walletId: string;
-  readonly expense: InteractiveShareDialogExpense;
+  readonly source: ShareSplitSource;
   readonly payers: readonly Payer[];
 }
 
@@ -110,7 +105,17 @@ export class InteractiveShareDialogComponent {
 
   protected readonly stepLabels = STEP_LABELS;
   protected readonly currentStep = signal<WizardStep>(0);
-  protected readonly createdShare = signal<Share | null>(null);
+  /** Read by openers: closing through × or the backdrop returns no dialog result. */
+  readonly createdShare = signal<Share | null>(null);
+
+  private readonly basis = splitBasisOf(this.data.source);
+  protected readonly maxAmount = this.basis.typedOver;
+  protected readonly isMonthly = this.data.source.sourceType !== 'EXPENSE';
+  /** The API refuses TRANSIENT payers on installments, both new and existing ones. */
+  protected readonly allowsOneOff = this.data.source.sourceType !== 'INSTALLMENT';
+  protected readonly payers = this.allowsOneOff
+    ? this.data.payers
+    : this.data.payers.filter((payer) => payer.type !== 'TRANSIENT');
 
   protected readonly form = this.formBuilder.nonNullable.group({
     mode: ['EXISTING' as PayerSelectionMode, Validators.required],
@@ -120,7 +125,7 @@ export class InteractiveShareDialogComponent {
     transientPaymentDate: [''],
     amount: [
       0,
-      [Validators.required, Validators.min(0.01), Validators.max(this.data.expense.cost)],
+      [Validators.required, Validators.min(0.01), Validators.max(this.maxAmount)],
     ],
   });
 
@@ -140,19 +145,24 @@ export class InteractiveShareDialogComponent {
     initialValue: this.form.controls.amount.getRawValue(),
   });
 
+  /** Owner's side of the amount the user types over (monthly for recurring sources). */
   protected readonly ownerAmount = computed(() =>
-    Math.max(Number((this.data.expense.cost - (this.amountValue() || 0)).toFixed(2)), 0),
+    Math.max(Number((this.maxAmount - (this.amountValue() || 0)).toFixed(2)), 0),
   );
+
+  /** The same split over the total the API stores. */
+  protected readonly registered = computed(() => splitTotals(this.basis, this.amountValue() || 0));
+  protected readonly registeredTotal = this.basis.total;
+  protected readonly showsRegistered = this.basis.total !== this.basis.typedOver;
 
   /** Post-epic-audit P3-B2: design (line ~1213) offers 3 one-tap amount shortcuts on the
    *  amount step — half, all, or a third of the expense cost — so the common split ratios
-   *  don't require typing/calculating by hand. Recomputed off `data.expense.cost`, which is
-   *  fixed for the dialog's lifetime (not a signal), so this is a plain readonly array, not
-   *  a `computed()`. */
+   *  don't require typing/calculating by hand. `maxAmount` is fixed for the dialog's
+   *  lifetime, so this is a plain readonly array, not a `computed()`. */
   protected readonly amountShortcuts: readonly { label: string; value: number }[] = [
-    { label: '50 / 50', value: this.round2(this.data.expense.cost / 2) },
-    { label: 'All of it', value: this.round2(this.data.expense.cost) },
-    { label: 'A third', value: this.round2(this.data.expense.cost / 3) },
+    { label: '50 / 50', value: roundCents(this.maxAmount / 2) },
+    { label: 'All of it', value: roundCents(this.maxAmount) },
+    { label: 'A third', value: roundCents(this.maxAmount / 3) },
   ];
 
   /** Mirrors the design's `splitFull` state: once the payer's share covers the whole cost,
@@ -160,11 +170,14 @@ export class InteractiveShareDialogComponent {
    *  (see the class doc above re: cent-exact debt) hides the expense from the active cycle —
    *  surfaced here so the user isn't surprised when it vanishes from the ledger after submit. */
   protected readonly isFullyPassedOn = computed(
-    () => this.amountValue() > 0 && this.ownerAmount() === 0,
+    () =>
+      this.data.source.sourceType === 'EXPENSE' &&
+      this.amountValue() > 0 &&
+      this.ownerAmount() === 0,
   );
 
   protected readonly selectedPayer = computed<Payer | null>(
-    () => this.data.payers.find((payer) => payer.id === this.payerIdValue()) ?? null,
+    () => this.payers.find((payer) => payer.id === this.payerIdValue()) ?? null,
   );
 
   protected readonly payerDisplayName = computed(() => {
@@ -248,10 +261,6 @@ export class InteractiveShareDialogComponent {
     this.form.controls.amount.markAsTouched();
   }
 
-  private round2(value: number): number {
-    return Math.round(value * 100) / 100;
-  }
-
   protected submit(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -309,14 +318,16 @@ export class InteractiveShareDialogComponent {
       | { transient_: { name: string; paymentDate?: string } },
     amount: number,
   ): CreateShareRequest {
+    const { source, walletId } = this.data;
+    const totals = splitTotals(this.basis, amount);
     return {
-      walletId: this.data.walletId,
-      sourceType: 'EXPENSE',
-      sourceId: this.data.expense.id,
-      totalAmount: this.data.expense.cost,
-      currency: this.data.expense.currency,
-      ownerShare: this.ownerAmount(),
-      quotas: [{ ...quota, amount }],
+      walletId,
+      sourceType: source.sourceType,
+      sourceId: source.id,
+      totalAmount: this.basis.total,
+      currency: source.currency,
+      ownerShare: totals.owner,
+      quotas: [{ ...quota, amount: totals.payer }],
     };
   }
 
