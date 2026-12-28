@@ -20,6 +20,15 @@ export interface OmegaViewerRef {
   readonly id: string;
 }
 
+/**
+ * Dialog payload: the item to open plus the month (`YYYY-MM`) of the wallet it is viewed from.
+ * The month belongs to the whole viewer session, not to a single ref, so it applies to every
+ * item reached by page-flip. Supplied by the host page — `shared/` never reads wallet state.
+ */
+export interface OmegaViewerDialogData extends OmegaViewerRef {
+  readonly referenceMonth?: string;
+}
+
 /** A cross-reference to another item, rendered as a page-flip navigation row. */
 export interface OmegaViewerLink {
   readonly ref: OmegaViewerRef;

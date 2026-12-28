@@ -209,7 +209,10 @@ describe('BulletPage — migration badge and Omega Viewer wiring (RBM-F15)', () 
 
     openMigrationViewer(bulletItems()[0]);
 
-    expect(launcherOpen).toHaveBeenCalledWith({ kind: 'RESERVED_BUDGET_MIGRATION', id: 'eb-1' });
+    expect(launcherOpen).toHaveBeenCalledWith(
+      { kind: 'RESERVED_BUDGET_MIGRATION', id: 'eb-1' },
+      '2030-01',
+    );
   });
 
   it('result.mutated === true reloads bullet/wallet/extra-budget context', () => {

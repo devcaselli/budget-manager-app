@@ -216,6 +216,9 @@ describe('SubscriptionPage — openViewer — Omega Viewer launcher integration 
       ],
     });
 
+    const walletService = TestBed.inject(WalletService) as unknown as FakeWalletService;
+    walletService.selectedWallet$.next({ id: 'wallet-1', effectiveMonth: '2026-11' } as Wallet);
+
     fixture = TestBed.createComponent(SubscriptionPage);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -237,7 +240,7 @@ describe('SubscriptionPage — openViewer — Omega Viewer launcher integration 
     const [item] = subscriptionItems();
     (component as unknown as { openViewer: (s: unknown) => void }).openViewer(item);
 
-    expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'SUBSCRIPTION', id: 'sub-1' });
+    expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'SUBSCRIPTION', id: 'sub-1' }, '2026-11');
 
     omegaViewerLauncher.result$.next({ mutated: false });
 
@@ -267,7 +270,7 @@ describe('SubscriptionPage — openViewer — Omega Viewer launcher integration 
 
     infoCell.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 
-    expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'SUBSCRIPTION', id: 'sub-1' });
+    expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'SUBSCRIPTION', id: 'sub-1' }, '2026-11');
   });
 
   it('opens the viewer from the info-cell keyboard trigger (Space)', () => {
@@ -277,7 +280,7 @@ describe('SubscriptionPage — openViewer — Omega Viewer launcher integration 
     const infoCell = fixture.nativeElement.querySelector('div[role="button"]');
     infoCell.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
 
-    expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'SUBSCRIPTION', id: 'sub-1' });
+    expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'SUBSCRIPTION', id: 'sub-1' }, '2026-11');
   });
 
   it('opens the viewer from the visibility icon button in the row actions cluster', () => {
@@ -289,6 +292,6 @@ describe('SubscriptionPage — openViewer — Omega Viewer launcher integration 
 
     viewButton.click();
 
-    expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'SUBSCRIPTION', id: 'sub-1' });
+    expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'SUBSCRIPTION', id: 'sub-1' }, '2026-11');
   });
 });

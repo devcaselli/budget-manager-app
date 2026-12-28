@@ -22,7 +22,7 @@ import {
   InstallmentViewerResponseDto,
   SubscriptionViewerResponseDto,
 } from './models/omega-viewer-dto';
-import { OmegaViewerRef } from './models/omega-viewer-ref';
+import { OmegaViewerDialogData, OmegaViewerRef } from './models/omega-viewer-ref';
 import { OmegaViewerResult } from './models/omega-viewer-result';
 import { OmegaViewerComponent } from './omega-viewer.component';
 import { OmegaViewerLauncher } from './omega-viewer-launcher';
@@ -108,7 +108,7 @@ describe('OmegaViewerComponent', () => {
     backdropClick: ReturnType<typeof vi.fn>;
   };
 
-  function setup(initialRef: OmegaViewerRef): void {
+  function setup(initialRef: OmegaViewerDialogData): void {
     // C1: the shell now subscribes to `keydownEvents()`/`backdropClick()` in its constructor
     // (routes ESC/backdrop through `close()`, same as the "×" button) — every `MatDialogRef`
     // stub needs both, or construction throws on `.pipe()` of `undefined`. Empty streams here
@@ -238,6 +238,40 @@ describe('OmegaViewerComponent', () => {
 
     expect(component['canGoBack']()).toBe(false);
     expect(component['readyDetail']()?.kind).toBe('EXPENSE');
+  });
+
+  describe('wallet reference month', () => {
+    const installmentUrl = '/api/viewer/installments/installment-1?referenceMonth=2026-11';
+
+    it('is sent when the viewer is opened on an installment', () => {
+      setup({ kind: 'INSTALLMENT', id: 'installment-1', referenceMonth: '2026-11' });
+
+      httpMock.expectOne(installmentUrl).flush(buildInstallmentDto());
+
+      expect(component['readyDetail']()?.kind).toBe('INSTALLMENT');
+    });
+
+    it('survives page-flips from another item, back navigation and reloads', () => {
+      setup({ kind: 'EXPENSE', id: 'expense-1', referenceMonth: '2026-11' });
+      httpMock.expectOne('/api/viewer/expenses/expense-1').flush(buildExpenseDto());
+
+      component['navigateTo']({ kind: 'INSTALLMENT', id: 'installment-1' });
+      fixture.detectChanges();
+      httpMock.expectOne(installmentUrl).flush(buildInstallmentDto());
+
+      // retry() is also the reload path used after a payment revert.
+      component['retry']();
+      fixture.detectChanges();
+      httpMock.expectOne(installmentUrl).flush(buildInstallmentDto());
+
+      component['navigateTo']({ kind: 'EXPENSE', id: 'expense-1' });
+      fixture.detectChanges();
+      httpMock.expectOne('/api/viewer/expenses/expense-1').flush(buildExpenseDto());
+
+      component['goBack']();
+      fixture.detectChanges();
+      httpMock.expectOne(installmentUrl).flush(buildInstallmentDto());
+    });
   });
 
   it('close() reports mutated:false when nothing changed', () => {

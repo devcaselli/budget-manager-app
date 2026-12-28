@@ -409,7 +409,7 @@ describe('InstallmentPage — openViewer — Omega Viewer launcher integration (
     const [item] = listItems();
     (component as unknown as { openViewer: (i: unknown) => void }).openViewer(item);
 
-    expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'INSTALLMENT', id: 'inst-1' });
+    expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'INSTALLMENT', id: 'inst-1' }, '2026-01');
 
     omegaViewerLauncher.result$.next({ mutated: false });
 
@@ -441,7 +441,7 @@ describe('InstallmentPage — openViewer — Omega Viewer launcher integration (
 
     descriptionRow.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 
-    expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'INSTALLMENT', id: 'inst-1' });
+    expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'INSTALLMENT', id: 'inst-1' }, '2026-01');
   });
 
   it('opens the viewer from the description-row keyboard trigger (Space)', () => {
@@ -452,7 +452,7 @@ describe('InstallmentPage — openViewer — Omega Viewer launcher integration (
     const descriptionRow = fixture.nativeElement.querySelector('span[role="button"]');
     descriptionRow.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
 
-    expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'INSTALLMENT', id: 'inst-1' });
+    expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'INSTALLMENT', id: 'inst-1' }, '2026-01');
   });
 
   it('opens the viewer from the visibility icon button in the row actions cluster', () => {
@@ -465,7 +465,7 @@ describe('InstallmentPage — openViewer — Omega Viewer launcher integration (
 
     viewButton.click();
 
-    expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'INSTALLMENT', id: 'inst-1' });
+    expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'INSTALLMENT', id: 'inst-1' }, '2026-01');
   });
 
   it('does not conflict with the notes-edit button — clicking notes does not open the viewer', () => {
@@ -479,5 +479,122 @@ describe('InstallmentPage — openViewer — Omega Viewer launcher integration (
     notesButton.click();
 
     expect(omegaViewerLauncher.open).not.toHaveBeenCalled();
+  });
+});
+
+describe('InstallmentPage — progress follows the wallet month', () => {
+  let installmentService: FakeInstallmentService;
+  let walletService: FakeWalletService;
+
+  interface PageState {
+    listItems: () => readonly {
+      currentInstallment: number;
+      progressPct: number;
+      remainingAmount: number;
+    }[];
+    outstandingTotal: () => number;
+    thisCycleTotal: () => number;
+    scheduleMonths: () => readonly { label: string; total: number }[];
+  }
+
+  function wallet(effectiveMonth: string): Wallet {
+    return {
+      id: `wallet-${effectiveMonth}`,
+      description: 'Main',
+      budget: 1000,
+      remaining: 500,
+      startDate: `${effectiveMonth}-01`,
+      closedDate: null,
+      closed: false,
+      effectiveMonth,
+      state: 'PRODUCTION',
+    };
+  }
+
+  function createPage(): PageState {
+    const fixture = TestBed.createComponent(InstallmentPage);
+    fixture.detectChanges();
+    return fixture.componentInstance as unknown as PageState;
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    installmentService = new FakeInstallmentService();
+    walletService = new FakeWalletService();
+    const installment = buildInstallment({
+      sourceEffectiveMonth: '2026-10',
+      lastInstallmentDate: '2027-07',
+    });
+    installmentService.installments$.next([installment]);
+    installmentService.allInstallments$.next([installment]);
+
+    TestBed.configureTestingModule({
+      imports: [InstallmentPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: InstallmentService, useValue: installmentService },
+        { provide: TagService, useClass: FakeTagService },
+        { provide: WalletService, useValue: walletService },
+        { provide: MatDialog, useValue: { open: vi.fn() } },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Same expectations under both clocks: the browser date must not matter.
+  describe.each(['2026-12-15T12:00:00', '2031-05-15T12:00:00'])('with the clock at %s', (now) => {
+    beforeEach(() => vi.setSystemTime(new Date(now)));
+
+    it.each([
+      { month: '2026-09', current: 0, cycle: 0, outstanding: 1000 },
+      { month: '2026-11', current: 2, cycle: 100, outstanding: 800 },
+      { month: '2026-12', current: 3, cycle: 100, outstanding: 700 },
+      { month: '2027-01', current: 4, cycle: 100, outstanding: 600 },
+      { month: '2027-08', current: 10, cycle: 0, outstanding: 0 },
+    ])('counts charges for a $month wallet', ({ month, current, cycle, outstanding }) => {
+      walletService.selectedWallet$.next(wallet(month));
+      const page = createPage();
+
+      expect(page.listItems()[0]).toMatchObject({
+        currentInstallment: current,
+        progressPct: current * 10,
+        remainingAmount: outstanding,
+      });
+      expect(page.outstandingTotal()).toBe(outstanding);
+      expect(page.thisCycleTotal()).toBe(cycle);
+    });
+
+    it('recomputes when the wallet is switched, without recreating the page', () => {
+      walletService.selectedWallet$.next(wallet('2026-11'));
+      const page = createPage();
+      expect(page.listItems()[0]?.currentInstallment).toBe(2);
+      expect(page.scheduleMonths()[0]).toMatchObject({ label: '11/26', total: 100 });
+      expect(page.scheduleMonths()).toHaveLength(9);
+
+      walletService.selectedWallet$.next(wallet('2027-01'));
+
+      expect(page.listItems()[0]?.currentInstallment).toBe(4);
+      expect(page.outstandingTotal()).toBe(600);
+      expect(page.scheduleMonths()[0]?.label).toBe('01/27');
+      expect(page.scheduleMonths()).toHaveLength(7);
+
+      walletService.selectedWallet$.next(wallet('2027-08'));
+
+      expect(page.thisCycleTotal()).toBe(0);
+      expect(page.scheduleMonths()).toEqual([]);
+    });
+  });
+
+  it('falls back to the browser month while no wallet is selected', () => {
+    vi.setSystemTime(new Date('2027-02-15T12:00:00'));
+
+    const page = createPage();
+
+    expect(page.listItems()[0]?.currentInstallment).toBe(5);
+    expect(page.scheduleMonths()[0]?.label).toBe('02/27');
   });
 });

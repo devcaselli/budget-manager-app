@@ -125,6 +125,32 @@ describe('OmegaViewerService', () => {
     httpMock.verify({ ignoreCancelled: true });
   });
 
+  describe('INSTALLMENT referenceMonth', () => {
+    it('sends referenceMonth as a query param when given', () => {
+      service.load({ kind: 'INSTALLMENT', id: 'installment-1' }, '2026-11').subscribe();
+
+      const req = httpMock.expectOne((r) => r.url.endsWith('/viewer/installments/installment-1'));
+      expect(req.request.params.get('referenceMonth')).toBe('2026-11');
+      req.flush(buildInstallmentDto());
+    });
+
+    it.each([undefined, ''])('omits referenceMonth when it is %j', (referenceMonth) => {
+      service.load({ kind: 'INSTALLMENT', id: 'installment-1' }, referenceMonth).subscribe();
+
+      const req = httpMock.expectOne((r) => r.url.endsWith('/viewer/installments/installment-1'));
+      expect(req.request.params.has('referenceMonth')).toBe(false);
+      req.flush(buildInstallmentDto());
+    });
+
+    it('does not send referenceMonth to the other viewer endpoints', () => {
+      service.load({ kind: 'EXPENSE', id: 'expense-1' }, '2026-11').subscribe();
+
+      const req = httpMock.expectOne((r) => r.url.endsWith('/viewer/expenses/expense-1'));
+      expect(req.request.params.keys()).toEqual([]);
+      req.flush(buildExpenseDto());
+    });
+  });
+
   describe('EXPENSE', () => {
     it('calls GET /viewer/expenses/{id} and maps the response to OmegaViewerExpenseDetail', () => {
       let result: OmegaViewerExpenseDetail | undefined;

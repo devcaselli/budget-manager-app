@@ -809,7 +809,7 @@ export class ExpensePage implements AfterViewChecked {
   protected openViewer(expense: ExpenseListItem): void {
     const walletId = this.selectedWallet()?.id ?? null;
     this.omegaViewerLauncher
-      .open({ kind: 'EXPENSE', id: expense.id })
+      .open({ kind: 'EXPENSE', id: expense.id }, this.selectedWallet()?.effectiveMonth)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {
         if (result.mutated) this.expenseService.loadByWalletId(walletId);

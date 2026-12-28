@@ -64,6 +64,18 @@ describe('OmegaViewerLauncher', () => {
     expect(config.height).toBe('100vh');
   });
 
+  it('carries the reference month in the dialog data when given', async () => {
+    launcher.open({ kind: 'INSTALLMENT', id: 'installment-1' }, '2026-11').subscribe();
+    await waitUntil(() => dialogOpenSpy.mock.calls.length > 0);
+
+    const [, config] = dialogOpenSpy.mock.calls[0] as [unknown, MatDialogConfig];
+    expect(config.data).toEqual({
+      kind: 'INSTALLMENT',
+      id: 'installment-1',
+      referenceMonth: '2026-11',
+    });
+  });
+
   it('propagates the afterClosed() result via open()', async () => {
     const results: OmegaViewerResult[] = [];
     launcher.open({ kind: 'SUBSCRIPTION', id: 'subscription-1' }).subscribe((result) => {

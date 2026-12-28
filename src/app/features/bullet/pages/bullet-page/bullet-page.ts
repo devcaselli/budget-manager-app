@@ -277,7 +277,10 @@ export class BulletPage {
 
     const walletId = this.selectedWallet()?.id ?? null;
     this.omegaViewerLauncher
-      .open({ kind: 'RESERVED_BUDGET_MIGRATION', id: extraBudgetId })
+      .open(
+        { kind: 'RESERVED_BUDGET_MIGRATION', id: extraBudgetId },
+        this.selectedWallet()?.effectiveMonth,
+      )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {
         if (result.mutated) this.reloadWalletContext(walletId);

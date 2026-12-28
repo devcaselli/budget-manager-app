@@ -128,7 +128,11 @@ export class InstallmentPage {
     initialValue: { page: 0, size: 7, totalElements: 0, totalPages: 0 },
   });
 
-  private readonly currentMonthKey = this.buildCurrentMonthKey();
+  /** Month every progress figure is measured against: the selected wallet's, matching the month
+   * the backend filters the list by. The browser's month only stands in while there is no wallet. */
+  private readonly currentMonthKey = computed(
+    () => this.selectedWallet()?.effectiveMonth || this.buildCurrentMonthKey(),
+  );
 
   /** Debounced client-side search, no HTTP — Reactive Forms for consistency with Expense's
    * filter pattern (Installment/Subscription previously used a raw `[value]`+`(input)` signal). */
@@ -229,7 +233,7 @@ export class InstallmentPage {
     if (!installments.length) return [];
 
     const lastMonth = installments.map((inst) => inst.lastInstallmentDate).sort().at(-1)!;
-    const months = this.buildMonthRange(this.currentMonthKey, lastMonth);
+    const months = this.buildMonthRange(this.currentMonthKey(), lastMonth);
     const totals = months.map((key) =>
       installments.reduce(
         (acc, inst) => acc + (this.isActiveInMonth(inst, key) ? inst.effectiveInstallmentValue : 0),
@@ -416,9 +420,10 @@ export class InstallmentPage {
   }
 
   protected openViewer(item: InstallmentListItem): void {
-    const walletId = this.selectedWallet()?.id ?? null;
+    const wallet = this.selectedWallet();
+    const walletId = wallet?.id ?? null;
     this.omegaViewerLauncher
-      .open({ kind: 'INSTALLMENT', id: item.id })
+      .open({ kind: 'INSTALLMENT', id: item.id }, wallet?.effectiveMonth)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {
         if (result.mutated) this.installmentService.loadByWalletId(walletId);
@@ -567,7 +572,7 @@ export class InstallmentPage {
 
   private computeThisCycle(installments: readonly Installment[]): number {
     return installments
-      .filter((inst) => this.isActiveInMonth(inst, this.currentMonthKey))
+      .filter((inst) => this.isActiveInMonth(inst, this.currentMonthKey()))
       .reduce((acc, inst) => acc + this.resolveEffectiveInstallmentValue(inst), 0);
   }
 
@@ -579,7 +584,7 @@ export class InstallmentPage {
 
   private elapsedCharges(inst: Installment): number {
     const start = this.parseMonthKey(inst.sourceEffectiveMonth);
-    const now = this.parseMonthKey(this.currentMonthKey);
+    const now = this.parseMonthKey(this.currentMonthKey());
     const elapsed =
       (now.getFullYear() - start.getFullYear()) * 12 +
       (now.getMonth() - start.getMonth()) +

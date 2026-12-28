@@ -114,7 +114,7 @@ function mapInstallmentRows(
     row(
       'installmentNumber',
       'Installments',
-      `${detail.progress.paidInstallments}/${detail.progress.totalInstallments}`,
+      `${detail.progress.paidInstallments} previous, ${detail.progress.remainingInstallments} remaining`,
     ),
     row('originalValue', 'Original cost', formatBrl(detail.originalValue), true),
     row('installmentValue', 'Installment cost', formatBrl(detail.installmentValue), true),

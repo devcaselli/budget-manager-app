@@ -300,11 +300,18 @@ describe('ExpensePage — share derivation & split button visibility', () => {
   });
 
   describe('openViewer — Omega Viewer launcher integration (F-14)', () => {
+    beforeEach(() => {
+      const walletService = TestBed.inject(WalletService) as unknown as {
+        selectedWallet$: BehaviorSubject<Wallet | null>;
+      };
+      walletService.selectedWallet$.next({ id: 'wallet-1', effectiveMonth: '2026-11' } as Wallet);
+    });
+
     it('opens the launcher with the EXPENSE ref and does NOT reload the list when the result is unmutated', () => {
       const walletService = TestBed.inject(WalletService) as unknown as {
         selectedWallet$: BehaviorSubject<Wallet | null>;
       };
-      walletService.selectedWallet$.next({ id: 'wallet-1' } as Wallet);
+      walletService.selectedWallet$.next({ id: 'wallet-1', effectiveMonth: '2026-11' } as Wallet);
       expenseService.expenses$.next([buildExpense({ id: 'expense-1' })]);
       fixture.detectChanges();
       expenseService.loadByWalletId.mockClear();
@@ -312,7 +319,7 @@ describe('ExpensePage — share derivation & split button visibility', () => {
       const [item] = expenseItems();
       (component as unknown as { openViewer: (e: unknown) => void }).openViewer(item);
 
-      expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'EXPENSE', id: 'expense-1' });
+      expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'EXPENSE', id: 'expense-1' }, '2026-11');
 
       omegaViewerLauncher.result$.next({ mutated: false });
 
@@ -323,7 +330,7 @@ describe('ExpensePage — share derivation & split button visibility', () => {
       const walletService = TestBed.inject(WalletService) as unknown as {
         selectedWallet$: BehaviorSubject<Wallet | null>;
       };
-      walletService.selectedWallet$.next({ id: 'wallet-1' } as Wallet);
+      walletService.selectedWallet$.next({ id: 'wallet-1', effectiveMonth: '2026-11' } as Wallet);
       expenseService.expenses$.next([buildExpense({ id: 'expense-1' })]);
       fixture.detectChanges();
       expenseService.loadByWalletId.mockClear();
@@ -346,7 +353,7 @@ describe('ExpensePage — share derivation & split button visibility', () => {
 
       nameCell.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 
-      expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'EXPENSE', id: 'expense-1' });
+      expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'EXPENSE', id: 'expense-1' }, '2026-11');
     });
 
     it('opens the viewer from the name-cell keyboard trigger (Space)', () => {
@@ -356,7 +363,7 @@ describe('ExpensePage — share derivation & split button visibility', () => {
       const nameCell = fixture.nativeElement.querySelector('td[role="button"]');
       nameCell.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
 
-      expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'EXPENSE', id: 'expense-1' });
+      expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'EXPENSE', id: 'expense-1' }, '2026-11');
     });
 
     it('opens the viewer from "View expense" in the row actions overflow menu', () => {
@@ -379,7 +386,7 @@ describe('ExpensePage — share derivation & split button visibility', () => {
 
       viewItem.click();
 
-      expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'EXPENSE', id: 'expense-1' });
+      expect(omegaViewerLauncher.open).toHaveBeenCalledWith({ kind: 'EXPENSE', id: 'expense-1' }, '2026-11');
     });
   });
 });
@@ -452,14 +459,14 @@ describe('ExpensePage — unhidden filter checkbox (Task 8a) & share indicator (
   it('checkbox off by default: switching wallet loads expenses without unhidden=true', () => {
     expenseService.loadByWalletId.mockClear();
 
-    walletService.selectedWallet$.next({ id: 'wallet-1' } as Wallet);
+    walletService.selectedWallet$.next({ id: 'wallet-1', effectiveMonth: '2026-11' } as Wallet);
     fixture.detectChanges();
 
     expect(expenseService.loadByWalletId).toHaveBeenCalledWith('wallet-1', false);
   });
 
   it('toggling the checkbox on re-fetches expenses for the current wallet with unhidden=true', () => {
-    walletService.selectedWallet$.next({ id: 'wallet-1' } as Wallet);
+    walletService.selectedWallet$.next({ id: 'wallet-1', effectiveMonth: '2026-11' } as Wallet);
     fixture.detectChanges();
     expenseService.loadByWalletId.mockClear();
 
@@ -470,7 +477,7 @@ describe('ExpensePage — unhidden filter checkbox (Task 8a) & share indicator (
   });
 
   it('switching wallet with the checkbox on keeps passing unhidden=true (no silent filter reset)', () => {
-    walletService.selectedWallet$.next({ id: 'wallet-1' } as Wallet);
+    walletService.selectedWallet$.next({ id: 'wallet-1', effectiveMonth: '2026-11' } as Wallet);
     fixture.detectChanges();
     filtersForm().controls.unhidden.setValue(true);
     fixture.detectChanges();
@@ -483,7 +490,7 @@ describe('ExpensePage — unhidden filter checkbox (Task 8a) & share indicator (
   });
 
   it('toggling the checkbox does NOT re-trigger bullet/payment/installment/share loads or resetForm', () => {
-    walletService.selectedWallet$.next({ id: 'wallet-1' } as Wallet);
+    walletService.selectedWallet$.next({ id: 'wallet-1', effectiveMonth: '2026-11' } as Wallet);
     fixture.detectChanges();
 
     bulletService.loadByWalletId.mockClear();
@@ -1052,7 +1059,7 @@ describe('ExpensePage — post-epic-audit P0 fixes (no 2-col grid, quick-add str
     const walletService = TestBed.inject(WalletService) as unknown as {
       selectedWallet$: BehaviorSubject<Wallet | null>;
     };
-    walletService.selectedWallet$.next({ id: 'wallet-1' } as Wallet);
+    walletService.selectedWallet$.next({ id: 'wallet-1', effectiveMonth: '2026-11' } as Wallet);
     const installmentService = TestBed.inject(InstallmentService) as unknown as {
       creditCards$: BehaviorSubject<readonly { id: string; name: string }[]>;
     };
@@ -1085,7 +1092,7 @@ describe('ExpensePage — post-epic-audit P0 fixes (no 2-col grid, quick-add str
     const walletService = TestBed.inject(WalletService) as unknown as {
       selectedWallet$: BehaviorSubject<Wallet | null>;
     };
-    walletService.selectedWallet$.next({ id: 'wallet-1' } as Wallet);
+    walletService.selectedWallet$.next({ id: 'wallet-1', effectiveMonth: '2026-11' } as Wallet);
     const installmentService = TestBed.inject(InstallmentService) as unknown as {
       creditCards$: BehaviorSubject<readonly { id: string; name: string }[]>;
     };
@@ -1127,7 +1134,7 @@ describe('ExpensePage — post-epic-audit P0 fixes (no 2-col grid, quick-add str
       loadAll: ReturnType<typeof vi.fn>;
     };
 
-    walletService.selectedWallet$.next({ id: 'wallet-1' } as Wallet);
+    walletService.selectedWallet$.next({ id: 'wallet-1', effectiveMonth: '2026-11' } as Wallet);
     fixture.detectChanges();
 
     installmentService.loadByWalletId.mockClear();

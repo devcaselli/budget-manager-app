@@ -40,7 +40,7 @@ import {
 } from './models/omega-viewer-detail';
 import { OmegaViewerFieldRow, OmegaViewerRemainingBadge } from './models/omega-viewer-field-row';
 import { formatPaymentDateLabel } from './models/omega-viewer-payment-row';
-import { OmegaViewerRef } from './models/omega-viewer-ref';
+import { OmegaViewerDialogData, OmegaViewerRef } from './models/omega-viewer-ref';
 import { OmegaViewerResult } from './models/omega-viewer-result';
 import { formatBrl } from '@shared/utils/currency';
 import { mapDetailToFieldRows, mapRemainingBadge } from './omega-viewer-field-mapper';
@@ -151,7 +151,7 @@ export class OmegaViewerComponent {
   private readonly dialogRef =
     inject<MatDialogRef<OmegaViewerComponent, OmegaViewerResult>>(MatDialogRef);
   private readonly viewerService = inject(OmegaViewerService);
-  private readonly initialRef = inject<OmegaViewerRef>(MAT_DIALOG_DATA);
+  private readonly initialRef = inject<OmegaViewerDialogData>(MAT_DIALOG_DATA);
   private readonly tagService = inject(TagService);
   private readonly creditCardService = inject(CreditCardService);
   private readonly expenseService = inject(ExpenseService);
@@ -270,7 +270,7 @@ export class OmegaViewerComponent {
   protected readonly detailState = toSignal(
     toObservable(this.current).pipe(
       switchMap((ref) =>
-        this.viewerService.load(ref).pipe(
+        this.viewerService.load(ref, this.initialRef.referenceMonth).pipe(
           map((detail): DetailState => ({ status: 'ready', detail })),
           catchError(() => of<DetailState>({ status: 'error' })),
         ),

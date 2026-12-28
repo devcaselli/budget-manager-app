@@ -326,7 +326,7 @@ export class SubscriptionPage {
 
   protected openViewer(sub: SubscriptionListItem): void {
     this.omegaViewerLauncher
-      .open({ kind: 'SUBSCRIPTION', id: sub.id })
+      .open({ kind: 'SUBSCRIPTION', id: sub.id }, this.selectedWallet()?.effectiveMonth)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {
         if (result.mutated) this.subscriptionService.loadSubscriptions();

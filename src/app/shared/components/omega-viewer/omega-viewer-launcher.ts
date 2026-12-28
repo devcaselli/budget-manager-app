@@ -5,7 +5,7 @@ import { Observable, switchMap } from 'rxjs';
 
 import { DESKTOP_DIALOG_MAX_WIDTH, DESKTOP_DIALOG_WIDTH } from '@shared/constants/dialog.constants';
 
-import { OmegaViewerRef } from './models/omega-viewer-ref';
+import { OmegaViewerDialogData, OmegaViewerRef } from './models/omega-viewer-ref';
 import { OmegaViewerResult } from './models/omega-viewer-result';
 
 /**
@@ -26,21 +26,23 @@ export class OmegaViewerLauncher {
   private readonly dialog = inject(MatDialog);
   private readonly breakpointObserver = inject(BreakpointObserver);
 
-  open(ref: OmegaViewerRef): Observable<OmegaViewerResult> {
+  open(ref: OmegaViewerRef, referenceMonth?: string): Observable<OmegaViewerResult> {
+    const data: OmegaViewerDialogData = referenceMonth ? { ...ref, referenceMonth } : ref;
+
     return this.breakpointObserver.observe(Breakpoints.XSmall).pipe(
       switchMap(({ matches: isBelow600 }) => {
         // Desktop width matches the design's 544px modal shell (D9); mobile stays
         // full-screen — out of this epic's scope (D7/v1.1 owns the mobile variant).
-        const config: MatDialogConfig<OmegaViewerRef> = isBelow600
-          ? { width: '100vw', height: '100vh', maxWidth: '100vw', data: ref }
-          : { width: DESKTOP_DIALOG_WIDTH, maxWidth: DESKTOP_DIALOG_MAX_WIDTH, data: ref };
+        const config: MatDialogConfig<OmegaViewerDialogData> = isBelow600
+          ? { width: '100vw', height: '100vh', maxWidth: '100vw', data }
+          : { width: DESKTOP_DIALOG_WIDTH, maxWidth: DESKTOP_DIALOG_MAX_WIDTH, data };
 
         return new Observable<OmegaViewerResult>((subscriber) => {
           import('./omega-viewer.component').then(({ OmegaViewerComponent }) => {
             this.dialog
               .open<
                 InstanceType<typeof OmegaViewerComponent>,
-                OmegaViewerRef,
+                OmegaViewerDialogData,
                 OmegaViewerResult
               >(OmegaViewerComponent, config)
               .afterClosed()

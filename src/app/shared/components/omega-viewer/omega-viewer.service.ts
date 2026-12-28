@@ -29,7 +29,8 @@ import { OmegaViewerLink, OmegaViewerRef } from './models/omega-viewer-ref';
  *
  * Calls the real backend Viewer endpoints (`ViewerController`, backend tasks C4/C5/C6):
  * `GET /viewer/expenses/{id}`, `GET /viewer/installments/{id}`,
- * `GET /viewer/subscriptions/{id}`. All three are owner-scoped via the JWT — no ownerId is
+ * `GET /viewer/subscriptions/{id}`. The installment endpoint also takes an optional
+ * `?referenceMonth=YYYY-MM` for its progress figures (absent = server's month). All three are owner-scoped via the JWT — no ownerId is
  * sent, same as every other endpoint in the project. DTO shapes live in `models/omega-viewer-dto.ts`
  * and mirror the backend's `rest/viewer/dtos/*ResponseDto.java` records exactly.
  *
@@ -45,12 +46,12 @@ export class OmegaViewerService {
   private readonly http = inject(HttpClient);
   private readonly viewerUrl = `${environment.apiUrl}/viewer`;
 
-  load(ref: OmegaViewerRef): Observable<OmegaViewerDetail> {
+  load(ref: OmegaViewerRef, referenceMonth?: string): Observable<OmegaViewerDetail> {
     switch (ref.kind) {
       case 'EXPENSE':
         return this.loadExpense(ref.id);
       case 'INSTALLMENT':
-        return this.loadInstallment(ref.id);
+        return this.loadInstallment(ref.id, referenceMonth);
       case 'SUBSCRIPTION':
         return this.loadSubscription(ref.id);
       case 'RESERVED_BUDGET_MIGRATION':
@@ -64,9 +65,13 @@ export class OmegaViewerService {
       .pipe(map((dto) => this.mapExpense(dto)));
   }
 
-  private loadInstallment(id: string): Observable<OmegaViewerInstallmentDetail> {
+  private loadInstallment(
+    id: string,
+    referenceMonth?: string,
+  ): Observable<OmegaViewerInstallmentDetail> {
+    const params: Record<string, string> = referenceMonth ? { referenceMonth } : {};
     return this.http
-      .get<InstallmentViewerResponseDto>(`${this.viewerUrl}/installments/${id}`)
+      .get<InstallmentViewerResponseDto>(`${this.viewerUrl}/installments/${id}`, { params })
       .pipe(map((dto) => this.mapInstallment(dto)));
   }
 

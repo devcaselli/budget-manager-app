@@ -111,7 +111,7 @@ describe('mapDetailToFieldRows — EXPENSE', () => {
 });
 
 describe('mapDetailToFieldRows — INSTALLMENT', () => {
-  it('renders real paid/total progress from InstallmentProgressDto, not the old total-only placeholder', () => {
+  it('spells out previous and remaining charges instead of a paid/total ratio', () => {
     const rows = mapDetailToFieldRows(
       buildInstallmentDetail({
         progress: { paidInstallments: 3, remainingInstallments: 9, totalInstallments: 12 },
@@ -119,10 +119,10 @@ describe('mapDetailToFieldRows — INSTALLMENT', () => {
       emptyCtx,
     );
 
-    expect(rows.find((r) => r.key === 'installmentNumber')?.value).toBe('3/12');
+    expect(rows.find((r) => r.key === 'installmentNumber')?.value).toBe('3 previous, 9 remaining');
   });
 
-  it('renders 0/N when the installment has no paid charges yet', () => {
+  it('renders 0 previous on the first charge', () => {
     const rows = mapDetailToFieldRows(
       buildInstallmentDetail({
         progress: { paidInstallments: 0, remainingInstallments: 12, totalInstallments: 12 },
@@ -130,7 +130,7 @@ describe('mapDetailToFieldRows — INSTALLMENT', () => {
       emptyCtx,
     );
 
-    expect(rows.find((r) => r.key === 'installmentNumber')?.value).toBe('0/12');
+    expect(rows.find((r) => r.key === 'installmentNumber')?.value).toBe('0 previous, 12 remaining');
   });
 });
 
