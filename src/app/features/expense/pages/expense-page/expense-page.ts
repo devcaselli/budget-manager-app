@@ -67,7 +67,7 @@ import {
   InteractiveShareDialogComponent,
   InteractiveShareDialogData,
   InteractiveShareDialogResult,
-} from '../../components/interactive-share-dialog/interactive-share-dialog.component';
+} from '@features/share/components/interactive-share-dialog/interactive-share-dialog.component';
 import {
   ExpenseFiltersDialogComponent,
   ExpenseFiltersDialogData,
