@@ -10,7 +10,7 @@
     </div>
     <div class="ew-head-meta">
       active · <b>{{ activeCount() }}</b><br>
-      production · {{ prodTotals().own }}
+      production · <span class="ew-blur">{{ prodTotals().own }}</span>
     </div>
   </div>
 
@@ -38,7 +38,7 @@
 
   @if (sharesUnavailable()) {
     <div class="ew-alert" role="alert">
-      Could not load this wallet's shares, so your part of the totals is unavailable.
+      Could not load your shares, so your part of the totals is unavailable.
     </div>
   }
 

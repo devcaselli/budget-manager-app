@@ -3,16 +3,14 @@ import {
   Component,
   DestroyRef,
   computed,
-  effect,
   inject,
   signal,
-  untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
-import { BehaviorSubject, debounceTime, of, switchMap, tap } from 'rxjs';
+import { BehaviorSubject, debounceTime, of, skip, switchMap, tap } from 'rxjs';
 import { formatBrl } from '@shared/utils/currency';
 import { CreditCardService } from '@features/credit-card/services/credit-card.service';
 import { TagService } from '@features/tag/services/tag.service';
@@ -70,7 +68,7 @@ interface SubscriptionListItem {
 type SubscriptionFilter = 'all' | 'production' | 'preview';
 
 interface SubscriptionTotals {
-  /** The owner's part after splits; `—` while the wallet's shares are unknown. */
+  /** The owner's part after splits; `—` without a wallet or while the shares are unknown. */
   readonly own: string;
   /** Face value, ignoring splits. */
   readonly full: string;
@@ -105,17 +103,12 @@ export class SubscriptionPage {
     initialValue: null,
   });
 
-  private readonly walletId = computed(() => this.selectedWallet()?.id ?? null);
-  private readonly walletShares = toSignal(this.shareService.walletShares$, { initialValue: [] });
-  private readonly sharesLoading = toSignal(this.shareService.walletSharesLoading$, {
-    initialValue: false,
-  });
-  private readonly sharesError = toSignal(this.shareService.walletSharesError$, {
+  /** `null` until a response newer than what the singleton already held arrives: `skip(1)`
+   * drops the replayed value, which may be from an earlier visit. */
+  private readonly ownerShares = toSignal(this.shareService.shares$.pipe(skip(1)), {
     initialValue: null,
   });
-  /** Wallet this page last asked shares for: the service is a singleton, so until then its
-   * values may still belong to another wallet. */
-  private readonly sharesRequestedFor = signal<string | null>(null);
+  private readonly sharesError = toSignal(this.shareService.error$, { initialValue: null });
 
   protected readonly creditCards = toSignal(this.creditCardService.cards$, { initialValue: [] });
   private readonly subscriptions = toSignal(this.subscriptionService.subscriptions$, {
@@ -191,27 +184,30 @@ export class SubscriptionPage {
   protected readonly activeCount = computed(() =>
     this.subscriptionItems().filter((s) => s.isActive).length,
   );
-  /** Owner ratio by subscription id; `null` while loading or after a failed load. */
+  /**
+   * Owner ratio by subscription id, `null` when it cannot be known. Uses every share of the owner
+   * (the wallet endpoint only returns subscriptions charged in that wallet), effective in the
+   * wallet's month by the backend's `Share.isEffectiveFor` rule.
+   */
   private readonly ownerRatios = computed<ReadonlyMap<string, number> | null>(() => {
-    const walletId = this.walletId();
-    if (!walletId) return new Map();
-
-    const ready =
-      this.sharesRequestedFor() === walletId && !this.sharesLoading() && !this.sharesError();
-    if (!ready) return null;
+    const month = this.selectedWallet()?.effectiveMonth;
+    const shares = this.ownerShares();
+    if (!month || !shares) return null;
 
     return new Map(
-      this.walletShares()
-        .filter((share) => share.sourceType === 'SUBSCRIPTION')
+      shares
+        .filter(
+          (share) =>
+            share.sourceType === 'SUBSCRIPTION' &&
+            share.status === 'ACTIVE' &&
+            (!share.stoppedFromMonth || share.stoppedFromMonth > month),
+        )
         .map((share) => [share.sourceId, share.ownerRatio]),
     );
   });
 
   protected readonly sharesUnavailable = computed(
-    () =>
-      this.walletId() !== null &&
-      this.sharesRequestedFor() === this.walletId() &&
-      this.sharesError() !== null,
+    () => this.ownerShares() === null && this.sharesError() !== null,
   );
 
   protected readonly prodTotals = computed(() => this.totalsFor('PRODUCTION'));
@@ -223,14 +219,8 @@ export class SubscriptionPage {
     this.creditCardService.loadAll();
     this.subscriptionService.loadSubscriptions();
     this.tagService.loadAll();
+    this.shareService.loadAll();
 
-    effect(() => {
-      const walletId = this.walletId();
-      untracked(() => {
-        this.shareService.loadByWalletId(walletId);
-        this.sharesRequestedFor.set(walletId);
-      });
-    });
   }
 
   protected submitSubscription(): void {

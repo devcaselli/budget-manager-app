@@ -12,6 +12,7 @@ import { Subscription } from '@features/subscription/models/subscription';
 import { Tag } from '@features/tag/models/tag';
 import { Wallet } from '@features/wallet/models/wallet';
 import { Share } from '@features/share/models/share';
+import { ShareService } from '@features/share/services/share.service';
 import { OmegaViewerLauncher } from '@shared/components/omega-viewer/omega-viewer-launcher';
 import { OmegaViewerResult } from '@shared/components/omega-viewer/models/omega-viewer-result';
 import { formatBrl } from '@shared/utils/currency';
@@ -304,22 +305,65 @@ describe('SubscriptionPage — owner and full totals', () => {
   let walletService: FakeWalletService;
   let httpMock: HttpTestingController;
 
-  function wallet(id: string, effectiveMonth = '2026-12'): Wallet {
-    return { id, effectiveMonth } as Wallet;
+  const WALLET_MONTH = '2026-12';
+
+  function wallet(effectiveMonth = WALLET_MONTH): Wallet {
+    return { id: `wallet-${effectiveMonth}`, effectiveMonth } as Wallet;
   }
 
-  function share(sourceId: string, ownerRatio: number, sourceType = 'SUBSCRIPTION'): Share {
-    // ownerShare/totalAmount are frozen at creation time and must not be used.
-    return { sourceId, ownerRatio, sourceType, ownerShare: 999, totalAmount: 1998 } as Share;
+  function share(sourceId: string, ownerRatio: number, overrides: Partial<Share> = {}): Share {
+    return {
+      id: `share-${sourceId}`,
+      walletId: 'wallet-origin',
+      sourceType: 'SUBSCRIPTION',
+      sourceId,
+      sourceName: sourceId,
+      // Frozen at creation time: must not be used.
+      totalAmount: 1998,
+      ownerShare: 999,
+      ownerRatio,
+      currency: 'BRL',
+      status: 'ACTIVE',
+      quotas: [],
+      paymentIds: [],
+      createdAt: '2026-01-01T00:00:00Z',
+      revertedAt: null,
+      stoppedFromMonth: null,
+      ...overrides,
+    };
   }
 
-  function flushShares(walletId: string, shares: readonly Share[] = []): void {
-    httpMock.expectOne(`/api/wallets/${walletId}/shares`).flush(shares);
+  function subscription(id: string, amount: number, overrides: Partial<Subscription> = {}) {
+    return buildSubscription({
+      id,
+      versions: [{ effectiveMonth: '2026-01', amount }],
+      ...overrides,
+    });
+  }
+
+  /**
+   * Answers every pending request as the API would. The wallet endpoint only returns shares of
+   * subscriptions charged in that wallet, which none of the split cases below are.
+   */
+  function answerApi(ownerShares: readonly Share[] = []): void {
+    for (const request of httpMock.match(() => true)) {
+      request.flush(request.request.url === '/api/shares' ? ownerShares : []);
+    }
+    fixture.detectChanges();
+  }
+
+  function failShares(): void {
+    httpMock.expectOne('/api/shares').flush('boom', { status: 500, statusText: 'Error' });
     fixture.detectChanges();
   }
 
   function select(next: Wallet | null): void {
     walletService.selectedWallet$.next(next);
+    fixture.detectChanges();
+  }
+
+  function createPage(): void {
+    fixture = TestBed.createComponent(SubscriptionPage);
     fixture.detectChanges();
   }
 
@@ -333,22 +377,23 @@ describe('SubscriptionPage — owner and full totals', () => {
 
   const production = () => card(1);
   const preview = () => card(2);
-  const header = () => fixture.nativeElement.querySelector('.ew-head-meta').textContent as string;
+  const headerValue = () => fixture.nativeElement.querySelector('.ew-head-meta span') as HTMLElement;
+  const warning = () => fixture.nativeElement.querySelector('.ew-alert') as HTMLElement | null;
 
   function brl(value: number): string {
     return formatBrl(value).replace(/\s+/g, ' ');
   }
 
+  function totals(own: number | '—', full: number): readonly string[] {
+    return [own === '—' ? own : brl(own), `full · ${brl(full)}`];
+  }
+
   beforeEach(() => {
     subscriptionService = new FakeSubscriptionService();
     subscriptionService.subscriptions$.next([
-      buildSubscription({ id: 'netflix', versions: [{ effectiveMonth: '2026-01', amount: 60 }] }),
-      buildSubscription({ id: 'gym', versions: [{ effectiveMonth: '2026-01', amount: 100 }] }),
-      buildSubscription({
-        id: 'trial',
-        state: 'PREVIEW',
-        versions: [{ effectiveMonth: '2026-01', amount: 40 }],
-      }),
+      subscription('netflix', 60),
+      subscription('gym', 100),
+      subscription('trial', 40, { state: 'PREVIEW' }),
     ]);
 
     TestBed.configureTestingModule({
@@ -366,29 +411,62 @@ describe('SubscriptionPage — owner and full totals', () => {
 
     walletService = TestBed.inject(WalletService) as unknown as FakeWalletService;
     httpMock = TestBed.inject(HttpTestingController);
-    fixture = TestBed.createComponent(SubscriptionPage);
-    fixture.detectChanges();
   });
 
-  it('shows the full value as the owner total without a wallet', () => {
-    expect(production()).toEqual([brl(160), `full · ${brl(160)}`]);
-    expect(preview()).toEqual([brl(40), `full · ${brl(40)}`]);
+  it('applies the split of a preview subscription under a common wallet', () => {
+    createPage();
+    select(wallet());
+    answerApi([share('trial', 0.5)]);
+
+    expect(preview()).toEqual(totals(20, 40));
   });
 
-  it('matches the full value when the wallet has no subscription shares', () => {
-    select(wallet('w-1'));
-    flushShares('w-1', [share('netflix', 0.5, 'EXPENSE')]);
+  it('applies the split of a subscription that starts after the wallet month', () => {
+    subscriptionService.subscriptions$.next([
+      subscription('netflix', 60, {
+        startMonth: '2026-12',
+        versions: [{ effectiveMonth: '2026-12', amount: 60 }],
+      }),
+    ]);
+    createPage();
+    select(wallet('2026-11'));
+    answerApi([share('netflix', 0.5)]);
 
-    expect(production()).toEqual([brl(160), `full · ${brl(160)}`]);
+    expect(production()).toEqual(totals(30, 60));
   });
 
-  it("applies each split to the card and the header, keeping the list's amounts", () => {
-    select(wallet('w-1'));
-    flushShares('w-1', [share('netflix', 0.5), share('trial', 0.25)]);
+  it('ignores a reverted share and shares of other source types', () => {
+    createPage();
+    select(wallet());
+    answerApi([
+      share('netflix', 0.5, { status: 'REVERTED' }),
+      share('gym', 0.5, { sourceType: 'EXPENSE' }),
+    ]);
 
-    expect(production()).toEqual([brl(130), `full · ${brl(160)}`]);
-    expect(preview()).toEqual([brl(10), `full · ${brl(40)}`]);
-    expect(header().replace(/\s+/g, ' ')).toContain(`production · ${brl(130)}`);
+    expect(production()).toEqual(totals(160, 160));
+  });
+
+  it.each([
+    { stoppedFromMonth: '2026-11', own: 160 },
+    { stoppedFromMonth: '2026-12', own: 160 },
+    { stoppedFromMonth: '2027-01', own: 130 },
+  ])('honours a share stopped from $stoppedFromMonth', ({ stoppedFromMonth, own }) => {
+    createPage();
+    select(wallet());
+    answerApi([share('netflix', 0.5, { stoppedFromMonth })]);
+
+    expect(production()).toEqual(totals(own, 160));
+  });
+
+  it("shows the owner's part on card and header, keeping the list's amounts", () => {
+    createPage();
+    select(wallet());
+    answerApi([share('netflix', 0.5), share('trial', 0.25)]);
+
+    expect(production()).toEqual(totals(130, 160));
+    expect(preview()).toEqual(totals(10, 40));
+    expect(headerValue().textContent!.replace(/\s+/g, ' ')).toBe(brl(130));
+    expect(headerValue().classList).toContain('ew-blur');
     const amounts = [...fixture.nativeElement.querySelectorAll('.ew-sub-amount b')].map((el) =>
       (el as HTMLElement).textContent!.replace(/\s+/g, ' '),
     );
@@ -396,57 +474,95 @@ describe('SubscriptionPage — owner and full totals', () => {
   });
 
   it('counts nothing for a subscription the owner does not pay', () => {
-    select(wallet('w-1'));
-    flushShares('w-1', [share('netflix', 0)]);
+    createPage();
+    select(wallet());
+    answerApi([share('netflix', 0)]);
 
-    expect(production()).toEqual([brl(100), `full · ${brl(160)}`]);
+    expect(production()).toEqual(totals(100, 160));
   });
 
   it('applies the ratio to the price in effect, not the one at split time', () => {
     subscriptionService.subscriptions$.next([
-      buildSubscription({
-        id: 'netflix',
+      subscription('netflix', 60, {
         versions: [
           { effectiveMonth: '2026-01', amount: 60 },
           { effectiveMonth: '2026-11', amount: 90 },
         ],
       }),
     ]);
-    select(wallet('w-1'));
-    flushShares('w-1', [share('netflix', 0.5)]);
+    createPage();
+    select(wallet());
+    answerApi([share('netflix', 0.5)]);
 
-    expect(production()).toEqual([brl(45), `full · ${brl(90)}`]);
+    expect(production()).toEqual(totals(45, 90));
   });
 
-  it('hides the owner total while loading, including after a quick wallet switch', () => {
-    select(wallet('w-1'));
-    expect(production()).toEqual(['—', `full · ${brl(160)}`]);
-    flushShares('w-1', [share('netflix', 0.5)]);
+  it('never shows the full value as own while wallet or shares are missing (F5)', () => {
+    createPage();
+    expect(production()).toEqual(totals('—', 160));
 
-    select(wallet('w-2'));
-    expect(production()).toEqual(['—', `full · ${brl(160)}`]);
+    answerApi([share('netflix', 0.5)]);
+    expect(production()).toEqual(totals('—', 160));
 
-    select(wallet('w-3'));
-    expect(production()).toEqual(['—', `full · ${brl(160)}`]);
+    select(wallet());
+    expect(production()).toEqual(totals(130, 160));
 
-    expect(httpMock.expectOne('/api/wallets/w-2/shares').cancelled).toBe(true);
-    flushShares('w-3', [share('netflix', 0)]);
-    expect(production()).toEqual([brl(100), `full · ${brl(160)}`]);
+    select(null);
+    expect(production()).toEqual(totals('—', 160));
   });
 
-  it('keeps the owner total hidden and warns when the shares fail to load', () => {
-    select(wallet('w-1'));
-    flushShares('w-1', [share('netflix', 0.5)]);
+  it('waits for the shares when the wallet is already selected', () => {
+    walletService.selectedWallet$.next(wallet());
+    createPage();
 
-    select(wallet('w-2'));
-    httpMock
-      .expectOne('/api/wallets/w-2/shares')
-      .flush('boom', { status: 500, statusText: 'Error' });
+    expect(production()).toEqual(totals('—', 160));
+    expect(warning()).toBeNull();
+  });
+
+  it('recomputes on wallet switch without a new request', () => {
+    createPage();
+    select(wallet());
+    answerApi([share('netflix', 0.5, { stoppedFromMonth: '2027-01' })]);
+
+    select(wallet('2027-02'));
+
+    expect(production()).toEqual(totals(160, 160));
+    httpMock.expectNone(() => true);
+  });
+
+  it('keeps the owner total hidden and warns when the load fails', () => {
+    createPage();
+    select(wallet());
+    failShares();
+
+    expect(production()).toEqual(totals('—', 160));
+    expect(warning()?.textContent).toContain('Could not load your shares');
+  });
+
+  it('ignores what an earlier visit left in the service until the reload answers', () => {
+    createPage();
+    select(wallet());
+    answerApi([share('netflix', 0.5)]);
+    fixture.destroy();
+
+    createPage();
+    expect(production()).toEqual(totals('—', 160));
+
+    answerApi([share('netflix', 0)]);
+    expect(production()).toEqual(totals(100, 160));
+  });
+
+  it('recovers when an earlier load fails before the one of this page succeeds', () => {
+    TestBed.inject(ShareService).loadAll();
+    createPage();
+    select(wallet());
+    const [earlier, own] = httpMock.match('/api/shares');
+
+    earlier.flush('boom', { status: 500, statusText: 'Error' });
+    own.flush([share('netflix', 0.5)]);
     fixture.detectChanges();
 
-    expect(production()).toEqual(['—', `full · ${brl(160)}`]);
-    expect(fixture.nativeElement.querySelector('.ew-alert')?.textContent).toContain(
-      "Could not load this wallet's shares",
-    );
+    expect(production()).toEqual(totals(130, 160));
+    expect(warning()).toBeNull();
   });
 });
