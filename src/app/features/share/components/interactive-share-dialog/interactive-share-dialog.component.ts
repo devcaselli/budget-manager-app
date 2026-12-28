@@ -14,7 +14,7 @@ import {
   MatDialogRef,
 } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
-import { switchMap } from 'rxjs';
+import { skip, switchMap } from 'rxjs';
 
 import { BrlCurrencyPipe } from '@shared/pipes/brl-currency.pipe';
 import { Payer } from '@features/payer/models/payer';
@@ -111,8 +111,10 @@ export class InteractiveShareDialogComponent {
   private readonly basis = splitBasisOf(this.data.source);
   protected readonly maxAmount = this.basis.typedOver;
   protected readonly isMonthly = this.data.source.sourceType !== 'EXPENSE';
-  /** The API refuses TRANSIENT payers on installments, both new and existing ones. */
-  protected readonly allowsOneOff = this.data.source.sourceType !== 'INSTALLMENT';
+  /** A TRANSIENT payer lives in a single wallet, so it only fits a one-off source: the API
+   * refuses it on installments, and on subscriptions its part would vanish from the charges
+   * of every following month. */
+  protected readonly allowsOneOff = this.data.source.sourceType === 'EXPENSE';
   protected readonly payers = this.allowsOneOff
     ? this.data.payers
     : this.data.payers.filter((payer) => payer.type !== 'TRANSIENT');
@@ -211,8 +213,15 @@ export class InteractiveShareDialogComponent {
 
   protected readonly isSaving = toSignal(this.shareService.saving$, { initialValue: false });
   protected readonly isSavingPayer = toSignal(this.payerService.saving$, { initialValue: false });
-  protected readonly errorMessage = toSignal(this.shareService.error$, { initialValue: null });
-  protected readonly payerErrorMessage = toSignal(this.payerService.error$, { initialValue: null });
+  /** `skip(1)` drops the error the singleton services still hold from an earlier attempt. */
+  protected readonly errorMessage = toSignal(this.shareService.error$.pipe(skip(1)), {
+    initialValue: null,
+  });
+  protected readonly payerErrorMessage = toSignal(this.payerService.error$.pipe(skip(1)), {
+    initialValue: null,
+  });
+  /** Set in the same tick as `submit()`, unlike the services' `saving$` seen by the template. */
+  protected readonly isSubmitting = signal(false);
 
   protected selectMode(mode: PayerSelectionMode): void {
     this.form.controls.mode.setValue(mode);
@@ -262,12 +271,14 @@ export class InteractiveShareDialogComponent {
   }
 
   protected submit(): void {
+    if (this.isSubmitting() || this.createdShare()) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
 
     const value = this.form.getRawValue();
+    this.setSubmitting(true);
 
     if (value.mode === 'NEW') {
       this.payerService
@@ -281,11 +292,8 @@ export class InteractiveShareDialogComponent {
           takeUntilDestroyed(this.destroyRef),
         )
         .subscribe({
-          next: (created) => {
-            this.createdShare.set(created);
-            this.currentStep.set(2);
-          },
-          error: () => undefined,
+          next: (created) => this.onCreated(created),
+          error: () => this.setSubmitting(false),
         });
       return;
     }
@@ -304,12 +312,22 @@ export class InteractiveShareDialogComponent {
       .create(this.buildRequest(quota, value.amount))
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (created) => {
-          this.createdShare.set(created);
-          this.currentStep.set(2);
-        },
-        error: () => undefined,
+        next: (created) => this.onCreated(created),
+        error: () => this.setSubmitting(false),
       });
+  }
+
+  private onCreated(share: Share): void {
+    this.createdShare.set(share);
+    this.currentStep.set(2);
+    this.setSubmitting(false);
+  }
+
+  /** While a request is in flight the dialog stays open, so the opener learns the outcome.
+   * `disableClose` covers Esc and the backdrop; the close buttons are disabled in the template. */
+  private setSubmitting(submitting: boolean): void {
+    this.isSubmitting.set(submitting);
+    this.dialogRef.disableClose = submitting;
   }
 
   private buildRequest(

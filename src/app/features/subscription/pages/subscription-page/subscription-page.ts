@@ -36,6 +36,7 @@ import {
 import { SubscriptionService } from '../../services/subscription.service';
 import { ownerAmountCents } from '../../utils/owner-amount-cents';
 import { todayLocalIsoDate } from '@shared/utils/local-date';
+import { isSubscriptionApplicable } from '../../utils/is-subscription-applicable';
 import { resolveCurrentAmount } from '../../utils/resolve-current-amount';
 import { SplitShareController } from '@features/share/services/split-share.controller';
 import { WalletService } from '@features/wallet/services/wallet.service';
@@ -289,13 +290,16 @@ export class SubscriptionPage {
   }
 
   /**
-   * Price the API checks a new share against: today's month, not the wallet's. `null` when
-   * no version has started yet, which the API refuses.
+   * Price the API checks a new share against: today's month, not the wallet's. `null` when the
+   * subscription takes no new share: not started (the API refuses) or already ended (the API
+   * accepts, and the payer would be charged every month from then on).
    */
   private registeredAmountOf(subscription: Subscription): number | null {
     const month = todayLocalIsoDate().slice(0, 7);
-    const hasStarted = subscription.versions.some((version) => version.effectiveMonth <= month);
-    return hasStarted ? resolveCurrentAmount(subscription.versions, month) : null;
+    const hasPrice =
+      isSubscriptionApplicable(subscription, month) &&
+      subscription.versions.some((version) => version.effectiveMonth <= month);
+    return hasPrice ? resolveCurrentAmount(subscription.versions, month) : null;
   }
 
   protected editSubscription(sub: SubscriptionListItem): void {

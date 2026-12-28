@@ -35,6 +35,7 @@ import {
   ShareSplitMode,
 } from '../../models/share';
 import { ShareService } from '../../services/share.service';
+import { isSubscriptionApplicable } from '@features/subscription/utils/is-subscription-applicable';
 
 interface SourceOption {
   readonly id: string;
@@ -184,7 +185,7 @@ export class ShareFormComponent {
         }));
       case 'SUBSCRIPTION':
         return this.subscriptions()
-          .filter((subscription) => this.isSubscriptionApplicable(subscription, this.currentMonth()))
+          .filter((subscription) => isSubscriptionApplicable(subscription, this.currentMonth()))
           .map((subscription) => {
             const currentAmount = this.resolveSubscriptionAmount(subscription, this.currentMonth());
 
@@ -513,11 +514,6 @@ export class ShareFormComponent {
       .sort((left, right) => right.effectiveMonth.localeCompare(left.effectiveMonth));
 
     return Number(versions.at(0)?.amount ?? 0);
-  }
-
-  private isSubscriptionApplicable(subscription: Subscription, targetMonth: string): boolean {
-    return subscription.startMonth <= targetMonth
-      && (subscription.endMonth === null || targetMonth < subscription.endMonth);
   }
 
   private isQuotaStateValid(): boolean {

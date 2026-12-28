@@ -441,3 +441,192 @@ describe('InteractiveShareDialogComponent — installment and subscription sourc
     expect(submitAmount(60)).toMatchObject({ ownerShare: 0, quotas: [{ amount: 70 }] });
   });
 });
+
+describe('InteractiveShareDialogComponent — review round 1', () => {
+  let fixture: ComponentFixture<InteractiveShareDialogComponent>;
+  let component: InteractiveShareDialogComponent;
+  let httpMock: HttpTestingController;
+  let dialogRef: { close: ReturnType<typeof vi.fn>; disableClose?: boolean };
+
+  const expense: ShareSplitSource = {
+    sourceType: 'EXPENSE',
+    id: 'expense-1',
+    name: 'Groceries',
+    currency: 'BRL',
+    cost: 100,
+  };
+  const payers = [buildPayer(), buildPayer({ id: 'payer-2', name: 'Once', type: 'TRANSIENT' })];
+
+  function configure(source: ShareSplitSource = expense): void {
+    dialogRef = { close: vi.fn() };
+    TestBed.configureTestingModule({
+      imports: [InteractiveShareDialogComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: MatDialogRef, useValue: dialogRef },
+        { provide: MAT_DIALOG_DATA, useValue: { walletId: 'wallet-1', source, payers } },
+      ],
+    });
+    httpMock = TestBed.inject(HttpTestingController);
+  }
+
+  function create(source: ShareSplitSource = expense): void {
+    configure(source);
+    open();
+  }
+
+  function open(): void {
+    fixture = TestBed.createComponent(InteractiveShareDialogComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+  }
+
+  function fill(mode: 'EXISTING' | 'NEW' = 'EXISTING'): void {
+    if (mode === 'NEW') {
+      component['selectMode']('NEW');
+      component['form'].controls.newPayerName.setValue('Ana');
+      component['continueNewPayer']();
+    } else {
+      component['selectPayer']('payer-1');
+    }
+    component['form'].controls.amount.setValue(30);
+    fixture.detectChanges();
+  }
+
+  /** What Enter in the amount field does, without waiting for the button to disable. */
+  function pressEnter(): void {
+    (fixture.nativeElement as HTMLElement)
+      .querySelector('form.isd__step--amount')!
+      .dispatchEvent(new Event('submit'));
+  }
+
+  function element(selector: string): HTMLButtonElement | null {
+    return (fixture.nativeElement as HTMLElement).querySelector(selector);
+  }
+
+  const failure = { status: 500, statusText: 'Server Error' };
+
+  afterEach(() => httpMock.verify());
+
+  it('R4-01: a subscription offers no one-off tab and no transient payer', () => {
+    create({
+      sourceType: 'SUBSCRIPTION',
+      id: 'sub-1',
+      name: 'Netflix',
+      currency: 'BRL',
+      visibleAmount: 60,
+      registeredAmount: 60,
+    });
+    const text = (fixture.nativeElement as HTMLElement).textContent!;
+
+    expect(text).not.toContain('One-off');
+    expect(text).toContain('Maria');
+    expect(text).not.toContain('Once');
+  });
+
+  it('R4-01: an expense keeps both', () => {
+    create();
+    const text = (fixture.nativeElement as HTMLElement).textContent!;
+
+    expect(text).toContain('One-off');
+    expect(text).toContain('Once');
+  });
+
+  it('R4-04: a repeated submit with an existing payer sends one POST', () => {
+    create();
+    fill();
+
+    pressEnter();
+    pressEnter();
+
+    httpMock.expectOne('/api/shares').flush(buildShare());
+    pressEnter();
+    httpMock.expectNone('/api/shares');
+  });
+
+  it('R4-04: a repeated submit with a new payer creates one payer', () => {
+    create();
+    fill('NEW');
+
+    pressEnter();
+    pressEnter();
+
+    httpMock.expectOne('/api/payers').flush(buildPayer({ id: 'payer-9' }));
+    pressEnter();
+    httpMock.expectOne('/api/shares').flush(buildShare());
+  });
+
+  it('R4-04: a failed create releases the submit', () => {
+    create();
+    fill();
+    pressEnter();
+    httpMock.expectOne('/api/shares').flush('boom', failure);
+
+    pressEnter();
+
+    httpMock.expectOne('/api/shares').flush(buildShare());
+    expect(component['currentStep']()).toBe(2);
+  });
+
+  it.each([
+    { name: 'success', fail: false },
+    { name: 'error', fail: true },
+  ])('R4-07: cannot be closed while submitting, released on $name', ({ fail }) => {
+    create();
+    fill();
+
+    pressEnter();
+    fixture.detectChanges();
+
+    expect(dialogRef.disableClose).toBe(true);
+    expect(element('.isd__close')!.disabled).toBe(true);
+
+    const request = httpMock.expectOne('/api/shares');
+    if (fail) request.flush('boom', failure);
+    else request.flush(buildShare());
+    fixture.detectChanges();
+
+    expect(dialogRef.disableClose).toBe(false);
+    expect(element('.isd__close')!.disabled).toBe(false);
+  });
+
+  it('R4-07: stays locked between the new payer and the share, released if the payer fails', () => {
+    create();
+    fill('NEW');
+    pressEnter();
+    httpMock.expectOne('/api/payers').flush(buildPayer({ id: 'payer-9' }));
+    expect(dialogRef.disableClose).toBe(true);
+    component['goBackToPayer']();
+    fixture.detectChanges();
+    const cancel = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.isd__actions button'),
+    ).find((button) => button.textContent!.trim() === 'Cancel')!;
+    expect(cancel.disabled).toBe(true);
+    httpMock.expectOne('/api/shares').flush('boom', failure);
+    expect(dialogRef.disableClose).toBe(false);
+
+    component['continueNewPayer']();
+    fixture.detectChanges();
+    pressEnter();
+    httpMock.expectOne('/api/payers').flush('boom', failure);
+    expect(dialogRef.disableClose).toBe(false);
+  });
+
+  it('R4-06: an error from an earlier attempt is gone when the dialog opens again', () => {
+    configure();
+    open();
+    fill();
+    pressEnter();
+    httpMock.expectOne('/api/shares').flush('boom', failure);
+    fixture.detectChanges();
+    expect(component['errorMessage']()).toBeTruthy();
+    fixture.destroy();
+
+    open();
+    fill();
+
+    expect(component['errorMessage']()).toBeNull();
+    expect(element('.isd__error')).toBeNull();
+  });
+});

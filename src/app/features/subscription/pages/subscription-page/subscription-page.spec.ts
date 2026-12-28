@@ -691,6 +691,20 @@ describe('SubscriptionPage — split button', () => {
     expect(splitButton()).toBeNull();
   });
 
+  it.each([
+    { name: 'ended in the past', endMonth: '2026-06', visible: false },
+    { name: 'ending this month', endMonth: '2026-12', visible: false },
+    { name: 'ending in a future month', endMonth: '2027-03', visible: true },
+  ])('R4-03: $name: visible $visible', (c) => {
+    create({ endMonth: c.endMonth });
+    fixture.componentInstance['activeOnly'].set(false);
+    fixture.detectChanges();
+    answer([]);
+
+    expect(fixture.nativeElement.querySelectorAll('.ew-sub')).toHaveLength(1);
+    expect(splitButton() !== null).toBe(c.visible);
+  });
+
   it('sends the wallet month price as visible and today price as registered', () => {
     walletService.selectedWallet$.next({ ...wallet, effectiveMonth: '2027-01' });
     create({

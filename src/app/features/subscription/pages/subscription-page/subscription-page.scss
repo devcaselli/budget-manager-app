@@ -45,9 +45,24 @@
   }
 }
 
+/* The panel clips what overflows it, so the row wraps instead of pushing buttons out of reach. */
+.ew-sub {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.ew-sub-info {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .sub-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
+  margin-left: auto;
 }
 
 .sub-credit-card {

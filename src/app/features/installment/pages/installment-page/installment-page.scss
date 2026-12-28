@@ -154,8 +154,10 @@
 .installment-alloc-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 14px;
   justify-content: flex-end;
+  min-width: 0;
 }
 
 .installment-value-row {
@@ -188,11 +190,14 @@
   }
 }
 
+/* The panel clips what overflows it, so the buttons wrap instead of leaving the row. */
 .installment-row-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: inherit;
   align-items: center;
   gap: 6px;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
 }
 
 .installment-description-row {

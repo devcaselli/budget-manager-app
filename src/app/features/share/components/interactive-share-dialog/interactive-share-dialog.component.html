@@ -5,7 +5,13 @@
       {{ data.source.name }} · {{ maxAmount | brlCurrency }}{{ isMonthly ? '/mo' : '' }}
     </p>
   </div>
-  <button class="isd__close" type="button" mat-dialog-close aria-label="Close">×</button>
+  <button
+    class="isd__close"
+    type="button"
+    mat-dialog-close
+    aria-label="Close"
+    [disabled]="isSubmitting()"
+  >×</button>
 </div>
 
 <div
@@ -216,7 +222,12 @@
 <mat-dialog-actions class="isd__actions" align="end">
   @switch (currentStep()) {
     @case (0) {
-      <button class="ew-btn ew-btn--ghost" type="button" mat-dialog-close>Cancel</button>
+      <button
+        class="ew-btn ew-btn--ghost"
+        type="button"
+        mat-dialog-close
+        [disabled]="isSubmitting()"
+      >Cancel</button>
       @if (modeValue() === 'TRANSIENT') {
         <button
           class="ew-btn ew-btn--primary"
@@ -247,7 +258,7 @@
       <button
         class="ew-btn ew-btn--primary"
         type="button"
-        [disabled]="form.invalid || isSaving() || isSavingPayer()"
+        [disabled]="form.invalid || isSubmitting() || isSaving() || isSavingPayer()"
         (click)="submit()"
       >
         <mat-icon aria-hidden="true">groups</mat-icon>
