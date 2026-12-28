@@ -131,13 +131,19 @@
                 <span class="ew-pill" [class.ew-pill--preview]="sub.state === 'PREVIEW'" [class.ew-pill--prod]="sub.state === 'PRODUCTION'">
                   {{ sub.state }}
                 </span>
+                @if (sub.ownAmount !== null) {
+                  <span class="ew-pill sub-pill--shared">SHARED</span>
+                }
               </div>
               <div class="ew-sub-amount">
-                <b class="ew-blur">{{ sub.amount }}</b>
-                <span>{{ sub.hasMultipleVersions ? 'current · per month' : 'per month' }}</span>
+                <b class="ew-blur">{{ sub.ownAmount ?? sub.amount }}</b>
+                <span>{{ sub.periodLabel }}</span>
+                @if (sub.ownAmount !== null) {
+                  <span class="sub-amount-full ew-blur">full · {{ sub.amount }}</span>
+                }
                 @if (sub.amountTrend) {
                   <span class="sub-amount-trend ew-blur" [title]="sub.versionCount + ' versions'">
-                    {{ sub.amountTrend }}
+                    {{ sub.ownAmount !== null ? 'full · ' : '' }}{{ sub.amountTrend }}
                   </span>
                 }
               </div>

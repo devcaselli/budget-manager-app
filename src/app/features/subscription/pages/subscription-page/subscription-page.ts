@@ -54,7 +54,11 @@ interface SubscriptionListItem {
   readonly isSpecial: boolean;
   readonly amountValue: number;
   readonly canSplit: boolean;
+  /** Full price. */
   readonly amount: string;
+  /** The owner's part; `null` when not split or when that cannot be known. */
+  readonly ownAmount: string | null;
+  readonly periodLabel: string;
   readonly startMonthValue: string;
   readonly startMonth: string;
   readonly endMonth: string | null;
@@ -407,6 +411,10 @@ export class SubscriptionPage {
     const hasMultipleVersions = versions.length > 1;
     const firstAmount = Number(versions[0]?.amount ?? amountValue);
     const isActive = sub.endMonth === null;
+    const ratios = this.ownerRatios();
+    // Presence of a share marks the split: a ratio of 0 or 1 is still a split.
+    const ratio = ratios?.get(sub.id);
+    const period = hasMultipleVersions ? 'current · per month' : 'per month';
 
     return {
       id: sub.id,
@@ -424,6 +432,12 @@ export class SubscriptionPage {
       canSplit:
         this.registeredAmountOf(sub) !== null && this.splitShare.canSplit('SUBSCRIPTION', sub.id),
       amount: formatAmount(amountValue),
+      ownAmount:
+        ratio === undefined
+          ? null
+          : formatAmount(ownerAmountCents(Math.round(amountValue * 100), ratio) / 100),
+      // Until the shares are known the price must not pass for the owner's part.
+      periodLabel: ratios ? period : `full · ${period}`,
       startMonthValue: sub.startMonth,
       startMonth: this.formatMonth(sub.startMonth),
       endMonth: sub.endMonth ? this.formatMonth(sub.endMonth) : null,

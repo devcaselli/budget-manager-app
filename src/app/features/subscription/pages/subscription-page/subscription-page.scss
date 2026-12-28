@@ -49,6 +49,8 @@
 .ew-sub {
   display: flex;
   flex-wrap: wrap;
+  /* Whatever wraps below the name stays on the right, with the buttons. */
+  justify-content: flex-end;
 }
 
 .ew-sub-info {
@@ -62,12 +64,26 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
-  margin-left: auto;
 }
 
 .sub-credit-card {
   color: var(--ew-ink-2);
   font-size: 11px;
+}
+
+.sub-amount-full {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em !important;
+}
+
+.sub-pill--shared {
+  color: var(--ew-ink-2);
+  border-color: var(--ew-line-2);
+}
+
+/* Three pills do not fit one line on narrow widths. */
+.ew-sub-pills {
+  flex-wrap: wrap;
 }
 
 .sub-amount-trend {

@@ -459,7 +459,7 @@ describe('SubscriptionPage — owner and full totals', () => {
     expect(production()).toEqual(totals(own, 160));
   });
 
-  it("shows the owner's part on card and header, keeping the list's amounts", () => {
+  it("shows the owner's part on card, header and rows", () => {
     createPage();
     select(wallet());
     answerApi([share('netflix', 0.5), share('trial', 0.25)]);
@@ -471,7 +471,7 @@ describe('SubscriptionPage — owner and full totals', () => {
     const amounts = [...fixture.nativeElement.querySelectorAll('.ew-sub-amount b')].map((el) =>
       (el as HTMLElement).textContent!.replace(/\s+/g, ' '),
     );
-    expect(amounts).toEqual(['R$ 60,00', 'R$ 100,00', 'R$ 40,00']);
+    expect(amounts).toEqual(['R$ 30,00', 'R$ 100,00', 'R$ 10,00']);
   });
 
   it('counts nothing for a subscription the owner does not pay', () => {
@@ -787,5 +787,228 @@ describe('SubscriptionPage — split button', () => {
 
     expect(splitButton()).toBeNull();
     expect(fixture.nativeElement.querySelector('.ew-alert')).not.toBeNull();
+  });
+});
+
+describe('SubscriptionPage — owner and full amount per row', () => {
+  let fixture: ComponentFixture<SubscriptionPage>;
+  let subscriptionService: FakeSubscriptionService;
+  let walletService: FakeWalletService;
+  let httpMock: HttpTestingController;
+  let createdShare: Share | null;
+  const open = vi.fn(() => ({
+    componentInstance: { createdShare: () => createdShare },
+    afterClosed: () => of(createdShare ?? undefined),
+  }));
+  const wallet = { id: 'wallet-1', effectiveMonth: '2026-12' } as Wallet;
+
+  beforeEach(() => {
+    createdShare = null;
+    subscriptionService = new FakeSubscriptionService();
+    TestBed.configureTestingModule({
+      imports: [SubscriptionPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: SubscriptionService, useValue: subscriptionService },
+        { provide: CreditCardService, useClass: FakeCreditCardService },
+        { provide: TagService, useClass: FakeTagService },
+        { provide: WalletService, useClass: FakeWalletService },
+        { provide: MatDialog, useValue: { open } },
+        { provide: ToastService, useValue: { show: vi.fn() } },
+      ],
+    });
+    httpMock = TestBed.inject(HttpTestingController);
+    walletService = TestBed.inject(WalletService) as unknown as FakeWalletService;
+    walletService.selectedWallet$.next(wallet);
+  });
+
+  const netflix = (overrides: Partial<Subscription> = {}) =>
+    buildSubscription({ versions: [{ effectiveMonth: '2026-01', amount: 60 }], ...overrides });
+
+  function create(...subscriptions: Subscription[]): void {
+    subscriptionService.subscriptions$.next(subscriptions.length ? subscriptions : [netflix()]);
+    fixture = TestBed.createComponent(SubscriptionPage);
+    fixture.componentInstance['activeOnly'].set(false);
+    fixture.detectChanges();
+  }
+
+  function answer(shares: readonly Partial<Share>[]): void {
+    httpMock.expectOne('/api/shares').flush(shares);
+    fixture.detectChanges();
+  }
+
+  const share = (overrides: Partial<Share> = {}): Partial<Share> => ({
+    id: 'share-1',
+    sourceType: 'SUBSCRIPTION',
+    sourceId: 'sub-1',
+    status: 'ACTIVE',
+    ownerRatio: 0.5,
+    stoppedFromMonth: null,
+    quotas: [
+      { payerId: 'p1', payerName: 'Zuleica', ratio: 0.5, amount: 30, monthlyAmount: 30, paymentIds: [] },
+    ],
+    ...overrides,
+  });
+
+  const elements = () => fixture.nativeElement as HTMLElement;
+  const rows = () => Array.from(elements().querySelectorAll<HTMLElement>('.ew-sub'));
+  const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
+  const brl = (value: number) => formatBrl(value).replace(/\s+/g, ' ');
+
+  /** `[big, ...small lines]` of a row, and whether it carries the SHARED pill. */
+  function row(index = 0) {
+    const amount = rows()[index]!.querySelector('.ew-sub-amount')!;
+    return {
+      lines: Array.from(amount.children, text),
+      shared: Array.from(rows()[index]!.querySelectorAll('.ew-sub-pills .ew-pill'), text).includes('SHARED'),
+    };
+  }
+
+  const split = (own: number, full: number) => ({
+    lines: [brl(own), 'per month', `full · ${brl(full)}`],
+    shared: true,
+  });
+  const whole = { lines: [brl(60), 'per month'], shared: false };
+  const unknown = { lines: [brl(60), 'full · per month'], shared: false };
+
+  it('shows the owner part big, the full price small and SHARED', () => {
+    create();
+    answer([share()]);
+
+    expect(row()).toEqual(split(30, 60));
+    const blurred = rows()[0]!.querySelectorAll('.ew-sub-amount .ew-blur');
+    expect(blurred).toHaveLength(2);
+  });
+
+  it('leaves a row without a share as it was', () => {
+    create();
+    answer([]);
+
+    expect(row()).toEqual(whole);
+  });
+
+  it.each([
+    { ratio: 0, own: 0 },
+    { ratio: 1, own: 60 },
+  ])('marks a split with owner ratio $ratio', ({ ratio, own }) => {
+    create();
+    answer([share({ ownerRatio: ratio })]);
+
+    expect(row()).toEqual(split(own, 60));
+  });
+
+  it.each([
+    { name: 'stopped before the month', overrides: { stoppedFromMonth: '2026-12' } },
+    { name: 'reverted', overrides: { status: 'REVERTED' as const } },
+    { name: 'of another type', overrides: { sourceType: 'EXPENSE' as const } },
+  ])('treats a share $name as not split', ({ overrides }) => {
+    create();
+    answer([share(overrides)]);
+
+    expect(row()).toEqual(whole);
+  });
+
+  it('keeps a share that stops in a later month', () => {
+    create();
+    answer([share({ stoppedFromMonth: '2027-01' })]);
+
+    expect(row()).toEqual(split(30, 60));
+  });
+
+  it('splits PREVIEW and inactive rows too', () => {
+    create(netflix({ state: 'PREVIEW' }), netflix({ id: 'sub-2', endMonth: '2026-06' }));
+    answer([share(), share({ id: 'share-2', sourceId: 'sub-2' })]);
+
+    expect(row(0)).toEqual(split(30, 60));
+    expect(row(1)).toEqual(split(30, 60));
+  });
+
+  it('applies the ratio to the price of the wallet month and labels the trend as full', () => {
+    create(
+      netflix({
+        versions: [
+          { effectiveMonth: '2026-01', amount: 40 },
+          { effectiveMonth: '2026-12', amount: 60 },
+        ],
+      }),
+    );
+    answer([share()]);
+
+    expect(row().lines).toEqual([
+      brl(30),
+      'current · per month',
+      `full · ${brl(60)}`,
+      `full · ${brl(40)} → ${brl(60)}`,
+    ]);
+  });
+
+  it('labels the price as full while shares load', () => {
+    create();
+
+    expect(row()).toEqual(unknown);
+    answer([]);
+  });
+
+  it('labels the price as full when the shares fail', () => {
+    create();
+    httpMock.expectOne('/api/shares').flush('boom', { status: 500, statusText: 'Error' });
+    fixture.detectChanges();
+
+    expect(row()).toEqual(unknown);
+  });
+
+  it('labels the price as full without a wallet', () => {
+    create();
+    answer([share()]);
+
+    walletService.selectedWallet$.next(null);
+    fixture.detectChanges();
+
+    expect(row()).toEqual(unknown);
+  });
+
+  it('updates the row after a Split is created', () => {
+    create();
+    answer([]);
+    createdShare = share() as Share;
+
+    elements().querySelector<HTMLButtonElement>('[aria-label="Split Netflix"]')!.click();
+    fixture.detectChanges();
+    answer([share()]);
+
+    expect(row()).toEqual(split(30, 60));
+  });
+
+  it('adds up, over the active production rows, to the header total', () => {
+    const priced = (id: string, amount: number, overrides: Partial<Subscription> = {}) =>
+      netflix({ id, versions: [{ effectiveMonth: '2026-01', amount }], ...overrides });
+    create(
+      priced('a', 0.05),
+      priced('b', 0.15),
+      priced('c', 33.33),
+      priced('d', 80),
+      priced('p', 19.99, { state: 'PREVIEW' }),
+      priced('gone', 500, { endMonth: '2026-06' }),
+    );
+    answer([
+      share({ sourceId: 'a' }),
+      share({ sourceId: 'b' }),
+      share({ sourceId: 'c', ownerRatio: 0.33333333 }),
+      share({ sourceId: 'p' }),
+    ]);
+
+    const cents = (value: string) => Number(value.replace(/\D/g, ''));
+    const sum = [0, 1, 2, 3].reduce((acc, index) => acc + cents(row(index).lines[0]!), 0);
+
+    expect(sum).toBe(cents(text(elements().querySelector('.ew-head-meta span'))!));
+    expect(sum).toBeGreaterThan(0);
+  });
+
+  it('never names the payer in the row, attributes included', () => {
+    create();
+    answer([share()]);
+
+    expect(rows()[0]!.outerHTML).not.toContain('Zuleica');
   });
 });
