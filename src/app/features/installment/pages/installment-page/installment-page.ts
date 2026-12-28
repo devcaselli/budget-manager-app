@@ -22,6 +22,7 @@ import {
   TagPickerDialogResult,
 } from '@shared/components/tag-picker-dialog/tag-picker-dialog.component';
 import { DESKTOP_DIALOG_MAX_WIDTH, DESKTOP_DIALOG_WIDTH } from '@shared/constants/dialog.constants';
+import { countInstallments, InstallmentCount } from '@shared/utils/installment-count';
 import { matchesNameOrTag } from '@shared/utils/search-filter';
 import { TagChip, toTagChips } from '@shared/utils/tag-chips';
 import { OmegaViewerLauncher } from '@shared/components/omega-viewer/omega-viewer-launcher';
@@ -583,17 +584,15 @@ export class InstallmentPage {
   }
 
   private elapsedCharges(inst: Installment): number {
-    const start = this.parseMonthKey(inst.sourceEffectiveMonth);
-    const now = this.parseMonthKey(this.currentMonthKey());
-    const elapsed =
-      (now.getFullYear() - start.getFullYear()) * 12 +
-      (now.getMonth() - start.getMonth()) +
-      1;
-    return Math.min(Math.max(elapsed, 0), inst.installmentNumber);
+    return this.countCharges(inst).elapsed;
   }
 
   private remainingCharges(inst: Installment): number {
-    return Math.max(inst.installmentNumber - this.elapsedCharges(inst), 0);
+    return this.countCharges(inst).remaining;
+  }
+
+  private countCharges(inst: Installment): InstallmentCount {
+    return countInstallments(inst.sourceEffectiveMonth, inst.installmentNumber, this.currentMonthKey());
   }
 
   private isActiveInMonth(inst: Installment, monthKey: string): boolean {

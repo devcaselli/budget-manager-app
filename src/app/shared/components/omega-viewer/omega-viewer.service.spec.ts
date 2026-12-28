@@ -126,28 +126,39 @@ describe('OmegaViewerService', () => {
   });
 
   describe('INSTALLMENT referenceMonth', () => {
-    it('sends referenceMonth as a query param when given', () => {
-      service.load({ kind: 'INSTALLMENT', id: 'installment-1' }, '2026-11').subscribe();
+    function loadProgress(referenceMonth?: string) {
+      let result: OmegaViewerInstallmentDetail | undefined;
+      service
+        .load({ kind: 'INSTALLMENT', id: 'installment-1' }, referenceMonth)
+        .subscribe((detail) => (result = detail as OmegaViewerInstallmentDetail));
 
       const req = httpMock.expectOne((r) => r.url.endsWith('/viewer/installments/installment-1'));
-      expect(req.request.params.get('referenceMonth')).toBe('2026-11');
-      req.flush(buildInstallmentDto());
-    });
-
-    it.each([undefined, ''])('omits referenceMonth when it is %j', (referenceMonth) => {
-      service.load({ kind: 'INSTALLMENT', id: 'installment-1' }, referenceMonth).subscribe();
-
-      const req = httpMock.expectOne((r) => r.url.endsWith('/viewer/installments/installment-1'));
-      expect(req.request.params.has('referenceMonth')).toBe(false);
-      req.flush(buildInstallmentDto());
-    });
-
-    it('does not send referenceMonth to the other viewer endpoints', () => {
-      service.load({ kind: 'EXPENSE', id: 'expense-1' }, '2026-11').subscribe();
-
-      const req = httpMock.expectOne((r) => r.url.endsWith('/viewer/expenses/expense-1'));
       expect(req.request.params.keys()).toEqual([]);
-      req.flush(buildExpenseDto());
+      req.flush(buildInstallmentDto());
+      return result?.progress;
+    }
+
+    // The DTO starts 2026-01 with 12 charges; its own progress says 7/5.
+    it.each([
+      { month: '2025-12', previous: 0, remaining: 12 },
+      { month: '2026-01', previous: 0, remaining: 12 },
+      { month: '2026-11', previous: 10, remaining: 2 },
+      { month: '2026-12', previous: 11, remaining: 1 },
+      { month: '2027-01', previous: 12, remaining: 0 },
+    ])('derives progress for $month without a query param', ({ month, previous, remaining }) => {
+      expect(loadProgress(month)).toEqual({
+        paidInstallments: previous,
+        remainingInstallments: remaining,
+        totalInstallments: 12,
+      });
+    });
+
+    it.each([undefined, ''])('keeps the backend progress when the month is %j', (referenceMonth) => {
+      expect(loadProgress(referenceMonth)).toEqual({
+        paidInstallments: 7,
+        remainingInstallments: 5,
+        totalInstallments: 12,
+      });
     });
   });
 

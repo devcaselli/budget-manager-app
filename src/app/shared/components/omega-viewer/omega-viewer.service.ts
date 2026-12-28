@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 
 import { environment } from '@environments/environment';
+import { countInstallments } from '@shared/utils/installment-count';
 
 import {
   OmegaViewerDetail,
@@ -29,8 +30,7 @@ import { OmegaViewerLink, OmegaViewerRef } from './models/omega-viewer-ref';
  *
  * Calls the real backend Viewer endpoints (`ViewerController`, backend tasks C4/C5/C6):
  * `GET /viewer/expenses/{id}`, `GET /viewer/installments/{id}`,
- * `GET /viewer/subscriptions/{id}`. The installment endpoint also takes an optional
- * `?referenceMonth=YYYY-MM` for its progress figures (absent = server's month). All three are owner-scoped via the JWT — no ownerId is
+ * `GET /viewer/subscriptions/{id}`. All three are owner-scoped via the JWT — no ownerId is
  * sent, same as every other endpoint in the project. DTO shapes live in `models/omega-viewer-dto.ts`
  * and mirror the backend's `rest/viewer/dtos/*ResponseDto.java` records exactly.
  *
@@ -69,10 +69,9 @@ export class OmegaViewerService {
     id: string,
     referenceMonth?: string,
   ): Observable<OmegaViewerInstallmentDetail> {
-    const params: Record<string, string> = referenceMonth ? { referenceMonth } : {};
     return this.http
-      .get<InstallmentViewerResponseDto>(`${this.viewerUrl}/installments/${id}`, { params })
-      .pipe(map((dto) => this.mapInstallment(dto)));
+      .get<InstallmentViewerResponseDto>(`${this.viewerUrl}/installments/${id}`)
+      .pipe(map((dto) => this.mapInstallment(dto, referenceMonth)));
   }
 
   private loadSubscription(id: string): Observable<OmegaViewerSubscriptionDetail> {
@@ -130,7 +129,10 @@ export class OmegaViewerService {
     };
   }
 
-  private mapInstallment(dto: InstallmentViewerResponseDto): OmegaViewerInstallmentDetail {
+  private mapInstallment(
+    dto: InstallmentViewerResponseDto,
+    referenceMonth?: string,
+  ): OmegaViewerInstallmentDetail {
     return {
       kind: 'INSTALLMENT',
       ref: { kind: 'INSTALLMENT', id: dto.id },
@@ -144,7 +146,9 @@ export class OmegaViewerService {
       details: dto.details,
       tagIds: [],
       payerName: null,
-      progress: mapProgress(dto.progress),
+      progress: referenceMonth
+        ? progressAt(dto, referenceMonth)
+        : mapProgress(dto.progress),
       payments: dto.paymentTrace.map(mapPaymentTraceLine),
       links: mapRefs(dto.refs),
       audit: {
@@ -248,6 +252,23 @@ function mapProgress(progress: InstallmentProgressResponseDto): OmegaViewerInsta
     paidInstallments: progress.paidInstallments,
     remainingInstallments: progress.remainingInstallments,
     totalInstallments: progress.totalInstallments,
+  };
+}
+
+/** Progress as of the viewing wallet's month; `remaining` includes that month's own charge. */
+function progressAt(
+  dto: InstallmentViewerResponseDto,
+  referenceMonth: string,
+): OmegaViewerInstallmentProgress {
+  const { previous } = countInstallments(
+    dto.sourceEffectiveMonth,
+    dto.installmentNumber,
+    referenceMonth,
+  );
+  return {
+    paidInstallments: previous,
+    remainingInstallments: dto.installmentNumber - previous,
+    totalInstallments: dto.installmentNumber,
   };
 }
 

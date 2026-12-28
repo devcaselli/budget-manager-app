@@ -241,14 +241,39 @@ describe('OmegaViewerComponent', () => {
   });
 
   describe('wallet reference month', () => {
-    const installmentUrl = '/api/viewer/installments/installment-1?referenceMonth=2026-11';
+    const installmentUrl = '/api/viewer/installments/installment-1';
 
-    it('is sent when the viewer is opened on an installment', () => {
+    function flushInstallment(): void {
+      // expectOne matches the full URL with params, so a query string would fail here.
+      httpMock.expectOne(installmentUrl).flush(buildInstallmentDto());
+      fixture.detectChanges();
+    }
+
+    function progress() {
+      const detail = component['readyDetail']();
+      return detail?.kind === 'INSTALLMENT' ? detail.progress : null;
+    }
+
+    const derived = { paidInstallments: 10, remainingInstallments: 2, totalInstallments: 12 };
+
+    it('drives the progress of an installment the viewer is opened on', () => {
       setup({ kind: 'INSTALLMENT', id: 'installment-1', referenceMonth: '2026-11' });
 
-      httpMock.expectOne(installmentUrl).flush(buildInstallmentDto());
+      flushInstallment();
 
-      expect(component['readyDetail']()?.kind).toBe('INSTALLMENT');
+      expect(progress()).toEqual(derived);
+    });
+
+    it('leaves the backend progress untouched when there is no month', () => {
+      setup({ kind: 'INSTALLMENT', id: 'installment-1' });
+
+      flushInstallment();
+
+      expect(progress()).toEqual({
+        paidInstallments: 7,
+        remainingInstallments: 5,
+        totalInstallments: 12,
+      });
     });
 
     it('survives page-flips from another item, back navigation and reloads', () => {
@@ -257,12 +282,14 @@ describe('OmegaViewerComponent', () => {
 
       component['navigateTo']({ kind: 'INSTALLMENT', id: 'installment-1' });
       fixture.detectChanges();
-      httpMock.expectOne(installmentUrl).flush(buildInstallmentDto());
+      flushInstallment();
+      expect(progress()).toEqual(derived);
 
       // retry() is also the reload path used after a payment revert.
       component['retry']();
       fixture.detectChanges();
-      httpMock.expectOne(installmentUrl).flush(buildInstallmentDto());
+      flushInstallment();
+      expect(progress()).toEqual(derived);
 
       component['navigateTo']({ kind: 'EXPENSE', id: 'expense-1' });
       fixture.detectChanges();
@@ -270,7 +297,8 @@ describe('OmegaViewerComponent', () => {
 
       component['goBack']();
       fixture.detectChanges();
-      httpMock.expectOne(installmentUrl).flush(buildInstallmentDto());
+      flushInstallment();
+      expect(progress()).toEqual(derived);
     });
   });
 

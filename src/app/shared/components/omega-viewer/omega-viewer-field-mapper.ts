@@ -108,9 +108,8 @@ function mapInstallmentRows(
     row('creditCard', 'Credit card', creditCardValue(detail.creditCardId, ctx.creditCardNameById)),
     row('purchaseDate', 'Start', formatDate(detail.purchaseDate)),
     row('lastInstallmentDate', 'End', formatDate(detail.lastInstallmentDate)),
-    // Real progress from the backend's InstallmentProgressCalculator (via the Viewer
-    // endpoint's `InstallmentProgressDto`) — "paid/total", no longer the honest-but-limited
-    // total-only placeholder this row used to show before the real endpoint existed.
+    // Charges before the reference month / charges from it onwards (not a paid ratio). Derived
+    // from the wallet month when the viewer has one, else the backend's own progress.
     row(
       'installmentNumber',
       'Installments',
