@@ -10,7 +10,7 @@
     </div>
     <div class="ew-head-meta">
       active · <b>{{ activeCount() }}</b><br>
-      production · {{ prodTotal() }}
+      production · {{ prodTotals().own }}
     </div>
   </div>
 
@@ -22,17 +22,24 @@
     </div>
     <div>
       <div class="ew-hero-lbl">Total · production</div>
-      <div class="ew-hero-val ew-blur">{{ prodTotal() }}</div>
-      <div class="ew-hero-delta ew-hero-delta--dim">stable</div>
+      <div class="ew-hero-val ew-blur">{{ prodTotals().own }}</div>
+      <div class="ew-hero-delta ew-hero-delta--dim ew-blur">full · {{ prodTotals().full }}</div>
     </div>
     <div>
       <div class="ew-hero-lbl">Total · preview</div>
-      <div class="ew-hero-val ew-blur" style="color: var(--ew-acc)">{{ previewTotal() }}</div>
+      <div class="ew-hero-val ew-blur" style="color: var(--ew-acc)">{{ previewTotals().own }}</div>
+      <div class="ew-hero-delta ew-hero-delta--dim ew-blur">full · {{ previewTotals().full }}</div>
     </div>
   </div>
 
   @if (errorMessage()) {
     <div class="ew-alert" role="alert">{{ errorMessage() }}</div>
+  }
+
+  @if (sharesUnavailable()) {
+    <div class="ew-alert" role="alert">
+      Could not load this wallet's shares, so your part of the totals is unavailable.
+    </div>
   }
 
   <div class="ew-row">

@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
@@ -27,7 +36,9 @@ import {
   SubscriptionState,
 } from '../../models/subscription';
 import { SubscriptionService } from '../../services/subscription.service';
+import { ownerAmountCents } from '../../utils/owner-amount-cents';
 import { resolveCurrentAmount } from '../../utils/resolve-current-amount';
+import { ShareService } from '@features/share/services/share.service';
 import { WalletService } from '@features/wallet/services/wallet.service';
 
 interface SubscriptionListItem {
@@ -58,6 +69,15 @@ interface SubscriptionListItem {
 
 type SubscriptionFilter = 'all' | 'production' | 'preview';
 
+interface SubscriptionTotals {
+  /** The owner's part after splits; `—` while the wallet's shares are unknown. */
+  readonly own: string;
+  /** Face value, ignoring splits. */
+  readonly full: string;
+}
+
+const UNKNOWN_TOTAL = '—';
+
 @Component({
   selector: 'app-subscription-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -73,6 +93,7 @@ export class SubscriptionPage {
   private readonly subscriptionService = inject(SubscriptionService);
   private readonly walletService = inject(WalletService);
   private readonly tagService = inject(TagService);
+  private readonly shareService = inject(ShareService);
   private readonly omegaViewerLauncher = inject(OmegaViewerLauncher);
 
   /**
@@ -83,6 +104,18 @@ export class SubscriptionPage {
   private readonly selectedWallet = toSignal(this.walletService.selectedWallet$, {
     initialValue: null,
   });
+
+  private readonly walletId = computed(() => this.selectedWallet()?.id ?? null);
+  private readonly walletShares = toSignal(this.shareService.walletShares$, { initialValue: [] });
+  private readonly sharesLoading = toSignal(this.shareService.walletSharesLoading$, {
+    initialValue: false,
+  });
+  private readonly sharesError = toSignal(this.shareService.walletSharesError$, {
+    initialValue: null,
+  });
+  /** Wallet this page last asked shares for: the service is a singleton, so until then its
+   * values may still belong to another wallet. */
+  private readonly sharesRequestedFor = signal<string | null>(null);
 
   protected readonly creditCards = toSignal(this.creditCardService.cards$, { initialValue: [] });
   private readonly subscriptions = toSignal(this.subscriptionService.subscriptions$, {
@@ -158,18 +191,31 @@ export class SubscriptionPage {
   protected readonly activeCount = computed(() =>
     this.subscriptionItems().filter((s) => s.isActive).length,
   );
-  protected readonly prodTotal = computed(() => {
-    const total = this.subscriptionItems()
-      .filter((s) => s.isActive && s.state === 'PRODUCTION')
-      .reduce((acc, s) => acc + s.amountValue, 0);
-    return formatBrl(total);
+  /** Owner ratio by subscription id; `null` while loading or after a failed load. */
+  private readonly ownerRatios = computed<ReadonlyMap<string, number> | null>(() => {
+    const walletId = this.walletId();
+    if (!walletId) return new Map();
+
+    const ready =
+      this.sharesRequestedFor() === walletId && !this.sharesLoading() && !this.sharesError();
+    if (!ready) return null;
+
+    return new Map(
+      this.walletShares()
+        .filter((share) => share.sourceType === 'SUBSCRIPTION')
+        .map((share) => [share.sourceId, share.ownerRatio]),
+    );
   });
-  protected readonly previewTotal = computed(() => {
-    const total = this.subscriptionItems()
-      .filter((s) => s.isActive && s.state === 'PREVIEW')
-      .reduce((acc, s) => acc + s.amountValue, 0);
-    return formatBrl(total);
-  });
+
+  protected readonly sharesUnavailable = computed(
+    () =>
+      this.walletId() !== null &&
+      this.sharesRequestedFor() === this.walletId() &&
+      this.sharesError() !== null,
+  );
+
+  protected readonly prodTotals = computed(() => this.totalsFor('PRODUCTION'));
+  protected readonly previewTotals = computed(() => this.totalsFor('PREVIEW'));
 
   protected readonly hasEditingSubscription = computed(() => this.editingSubscriptionId() !== null);
 
@@ -177,6 +223,14 @@ export class SubscriptionPage {
     this.creditCardService.loadAll();
     this.subscriptionService.loadSubscriptions();
     this.tagService.loadAll();
+
+    effect(() => {
+      const walletId = this.walletId();
+      untracked(() => {
+        this.shareService.loadByWalletId(walletId);
+        this.sharesRequestedFor.set(walletId);
+      });
+    });
   }
 
   protected submitSubscription(): void {
@@ -382,6 +436,24 @@ export class SubscriptionPage {
       })),
       tagIds,
       tagChips: toTagChips(tagIds, tagNameById),
+    };
+  }
+
+  private totalsFor(state: SubscriptionState): SubscriptionTotals {
+    const ratios = this.ownerRatios();
+    let ownCents = 0;
+    let fullCents = 0;
+
+    for (const item of this.subscriptionItems()) {
+      if (!item.isActive || item.state !== state) continue;
+      const cents = Math.round(item.amountValue * 100);
+      fullCents += cents;
+      ownCents += ownerAmountCents(cents, ratios?.get(item.id) ?? 1);
+    }
+
+    return {
+      own: ratios ? formatBrl(ownCents / 100) : UNKNOWN_TOTAL,
+      full: formatBrl(fullCents / 100),
     };
   }
 

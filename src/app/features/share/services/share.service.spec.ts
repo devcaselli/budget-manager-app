@@ -154,6 +154,19 @@ describe('ShareService', () => {
       expect(loadingStates).toEqual([false, true, false]);
     });
 
+    it('should stay loading when a new wallet cancels the request in flight', () => {
+      let loading = false;
+      service.walletSharesLoading$.subscribe((value) => (loading = value));
+
+      service.loadByWalletId('wallet-old');
+      service.loadByWalletId('wallet-new');
+
+      expect(httpMock.expectOne('/api/wallets/wallet-old/shares').cancelled).toBe(true);
+      expect(loading).toBe(true);
+      httpMock.expectOne('/api/wallets/wallet-new/shares').flush([]);
+      expect(loading).toBe(false);
+    });
+
     it('should set walletSharesError$ when the load fails, without touching error$', () => {
       const walletErrors: (string | null)[] = [];
       const ownerErrors: (string | null)[] = [];

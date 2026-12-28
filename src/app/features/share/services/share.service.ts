@@ -59,16 +59,16 @@ export class ShareService {
      */
     this.loadByWalletIdTrigger$
       .pipe(
-        tap(() => {
-          this.walletSharesLoadingSubject.next(true);
-          this.walletSharesErrorSubject.next(null);
-        }),
+        tap(() => this.walletSharesErrorSubject.next(null)),
         switchMap((walletId) => {
           if (!walletId) {
             this.walletSharesSubject.next([]);
             this.walletSharesLoadingSubject.next(false);
             return EMPTY;
           }
+          // Raised here, not before switchMap: cancelling the previous request runs its
+          // `finalize`, which would clear a flag raised earlier.
+          this.walletSharesLoadingSubject.next(true);
           return this.http.get<Share[]>(`${this.walletsUrl}/${walletId}/shares`).pipe(
             tap((shares) => this.walletSharesSubject.next(shares)),
             catchError(() => {
