@@ -293,6 +293,7 @@ export class InstallmentPage {
   // ── Dialog actions ────────────────────────────────────────────────────────
 
   protected onSplitClick(item: InstallmentListItem): void {
+    if (!item.canSplit) return;
     this.splitShare.open(
       {
         sourceType: 'INSTALLMENT',
@@ -569,7 +570,9 @@ export class InstallmentPage {
       progressPct,
       originalInstallmentValue: inst.installmentValue,
       originalValue: inst.originalValue,
-      canSplit: this.splitShare.canSplit('INSTALLMENT', inst.id),
+      // Not for expense-born installments (they have a source wallet) until the API is fixed:
+      // splitting a paid one reopens the expense and reverting does not restore it (R4-10).
+      canSplit: !inst.sourceWalletId && this.splitShare.canSplit('INSTALLMENT', inst.id),
       installmentValue: effectiveInstallmentValue,
       remainingAmount: effectiveInstallmentValue * Math.max(remaining, 0),
       lastInstallmentDate: this.formatMonthKey(inst.lastInstallmentDate),

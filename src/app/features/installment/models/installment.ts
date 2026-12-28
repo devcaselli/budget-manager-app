@@ -9,7 +9,7 @@ export interface Installment {
   readonly purchaseDate: string;
   readonly lastInstallmentDate: string;
   readonly creditCardId: string;
-  readonly sourceWalletId: string;
+  readonly sourceWalletId: string | null;
   readonly sourceEffectiveMonth: string;
   readonly shared: boolean;
   readonly ownerRatio: number | null;

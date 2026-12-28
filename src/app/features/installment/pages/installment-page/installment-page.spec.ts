@@ -639,7 +639,7 @@ describe('InstallmentPage — split button', () => {
     httpMock = TestBed.inject(HttpTestingController);
     walletService.selectedWallet$.next(wallet);
     installmentService.installments$.next([
-      buildInstallment({ shared: true, effectiveInstallmentValue: 50 }),
+      buildInstallment({ sourceWalletId: null, shared: true, effectiveInstallmentValue: 50 }),
     ]);
     fixture = TestBed.createComponent(InstallmentPage);
     fixture.detectChanges();
@@ -680,6 +680,33 @@ describe('InstallmentPage — split button', () => {
     answer(c.shares);
 
     expect(splitButton() !== null).toBe(c.visible);
+  });
+
+  it('R4-10: a standalone installment without the field at all has the button', () => {
+    const standalone: Partial<Installment> = buildInstallment();
+    delete (standalone as { sourceWalletId?: unknown }).sourceWalletId;
+    installmentService.installments$.next([standalone as Installment]);
+    answer([]);
+
+    expect(splitButton()).not.toBeNull();
+  });
+
+  it('R4-10: an expense-born installment has no button', () => {
+    installmentService.installments$.next([buildInstallment({ sourceWalletId: 'wallet-1' })]);
+    answer([]);
+
+    expect(fixture.nativeElement.querySelectorAll('.installment-alloc')).toHaveLength(1);
+    expect(splitButton()).toBeNull();
+  });
+
+  it('R4-10: the click handler refuses an expense-born installment too', () => {
+    installmentService.installments$.next([buildInstallment({ sourceWalletId: 'wallet-1' })]);
+    answer([]);
+    const page = fixture.componentInstance;
+
+    page['onSplitClick'](page['listItems']()[0]!);
+
+    expect(open).not.toHaveBeenCalled();
   });
 
   it('stays hidden when the shares fail to load', () => {
