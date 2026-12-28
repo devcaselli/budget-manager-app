@@ -408,7 +408,11 @@ export class DashboardPage implements OnInit {
       ).length,
   );
 
+  /** The selected wallet's month; the browser's month only stands in while there is no wallet. */
   private readonly currentMonthKey = computed(() => {
+    const walletMonth = this.selectedWallet()?.effectiveMonth;
+    if (walletMonth) return walletMonth;
+
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   });
