@@ -1,4 +1,7 @@
+import { Expense } from '@features/expense/models/expense';
+import { Share } from '@features/share/models/share';
 import { Subscription } from '@features/subscription/models/subscription';
+import { ownerAmountCents } from '@features/subscription/utils/owner-amount-cents';
 
 /**
  * Pure calculation helpers for the dashboard. Extracted from the component so
@@ -50,6 +53,45 @@ export function subscriptionsTotalForMonth(
         : 0),
     0,
   );
+}
+
+/**
+ * Owner's part of the active subscriptions of a month, rounded per item like the
+ * subscription page.
+ */
+export function subscriptionsOwnerTotalForMonth(
+  subscriptions: readonly Subscription[],
+  monthKey: string,
+  ownerRatios: ReadonlyMap<string, number>,
+): number {
+  const cents = subscriptions.reduce((sum, sub) => {
+    if (!isSubscriptionActiveInMonth(sub, monthKey)) return sum;
+    const amountCents = Math.round(subscriptionAmountForMonth(sub, monthKey) * 100);
+    return sum + ownerAmountCents(amountCents, ownerRatios.get(sub.id) ?? 1);
+  }, 0);
+  return cents / 100;
+}
+
+/**
+ * Owner's part of the expenses. `cost` stays whole after an EXPENSE share, so the ratio applies
+ * here. The expense of a split installment already comes reduced and only ever has an
+ * INSTALLMENT share, which is why other share types are left out.
+ */
+export function expensesOwnerTotal(
+  expenses: readonly Pick<Expense, 'id' | 'cost'>[],
+  shares: readonly Share[],
+): number {
+  const ratios = new Map(
+    shares
+      .filter((share) => share.sourceType === 'EXPENSE' && share.status === 'ACTIVE')
+      .map((share) => [share.sourceId, share.ownerRatio]),
+  );
+  const cents = expenses.reduce(
+    (sum, expense) =>
+      sum + ownerAmountCents(Math.round(Number(expense.cost) * 100), ratios.get(expense.id) ?? 1),
+    0,
+  );
+  return cents / 100;
 }
 
 /** Heatmap intensity bucket for a transaction count. */

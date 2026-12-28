@@ -12,6 +12,12 @@
     </div>
   </div>
 
+  @if (sharesUnavailable()) {
+    <div class="ew-alert" role="alert">
+      Could not load your shares, so your part of the totals is unavailable.
+    </div>
+  }
+
   <!-- ── Hero strip ───────────────────────────────────────────────── -->
   <div class="ew-hero dashboard-hero-5col">
     <div>
@@ -338,14 +344,16 @@
           <div>
             <div class="dashboard-subs-summary-lbl">Wallet · spent this cycle</div>
             <div class="dashboard-subs-summary-val dashboard-subs-summary-val--teal ew-blur">
-              {{ subsCurrentWalletSpent() | brlCurrency }}
+              @let spent = subsCurrentWalletSpent();
+              {{ spent === null ? '—' : (spent | brlCurrency) }}
             </div>
           </div>
           <div>
             <div class="dashboard-subs-summary-lbl">Subscriptions · cycle</div>
             <div class="dashboard-subs-summary-val ew-blur">
-              {{ subsCurrentMonthAmount() | brlCurrency }}
-              <span class="dashboard-subs-pct">· {{ subsSharePct() }}%</span>
+              @let subs = subsCurrentMonthAmount();
+              {{ subs === null ? '—' : (subs | brlCurrency) }}
+              <span class="dashboard-subs-pct">· {{ subsSharePct() ?? '—' }}%</span>
             </div>
           </div>
         </div>

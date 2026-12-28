@@ -34,6 +34,7 @@ import {
   SubscriptionState,
 } from '../../models/subscription';
 import { SubscriptionService } from '../../services/subscription.service';
+import { subscriptionOwnerRatios } from '../../utils/subscription-owner-ratios';
 import { ownerAmountCents } from '../../utils/owner-amount-cents';
 import { todayLocalIsoDate } from '@shared/utils/local-date';
 import { isSubscriptionApplicable } from '../../utils/is-subscription-applicable';
@@ -191,16 +192,7 @@ export class SubscriptionPage {
     const shares = this.splitShare.shares();
     if (!month || !shares) return null;
 
-    return new Map(
-      shares
-        .filter(
-          (share) =>
-            share.sourceType === 'SUBSCRIPTION' &&
-            share.status === 'ACTIVE' &&
-            (!share.stoppedFromMonth || share.stoppedFromMonth > month),
-        )
-        .map((share) => [share.sourceId, share.ownerRatio]),
-    );
+    return subscriptionOwnerRatios(shares, month);
   });
 
   protected readonly sharesUnavailable = this.splitShare.unavailable;

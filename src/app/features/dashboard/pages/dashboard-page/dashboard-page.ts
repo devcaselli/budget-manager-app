@@ -13,18 +13,23 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 
 import { BulletService } from '@features/bullet/services/bullet.service';
 import { ExpenseService } from '@features/expense/services/expense.service';
+import { ShareService } from '@features/share/services/share.service';
+import { subscriptionOwnerRatios } from '@features/subscription/utils/subscription-owner-ratios';
 import { InstallmentService } from '@features/installment/services/installment.service';
 import { resolveEffectiveInstallmentValue } from '@features/installment/utils/resolve-effective-installment-value';
 import { SubscriptionService } from '@features/subscription/services/subscription.service';
 import { WalletService } from '@features/wallet/services/wallet.service';
 import {
+  expensesOwnerTotal,
   heatmapLevel,
+  subscriptionsOwnerTotalForMonth,
   subscriptionsTotalForMonth,
 } from '@features/dashboard/dashboard.calculations';
 import { formatBrl } from '@shared/utils/currency';
 import { BrlCurrencyPipe } from '@shared/pipes/brl-currency.pipe';
 import { BrDatePipe } from '@shared/pipes/br-date.pipe';
 import { ChartPeriod } from '@features/expense/models/expense';
+import { switchMap } from 'rxjs';
 
 interface DonutLegendItem {
   readonly label: string;
@@ -89,6 +94,7 @@ export class DashboardPage implements OnInit {
   private readonly installmentService = inject(InstallmentService);
   private readonly subscriptionService = inject(SubscriptionService);
   private readonly walletService = inject(WalletService);
+  private readonly shareService = inject(ShareService);
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly selectedWallet = toSignal(this.walletService.selectedWallet$, {
@@ -115,6 +121,16 @@ export class DashboardPage implements OnInit {
   private readonly subscriptions = toSignal(this.subscriptionService.subscriptions$, {
     initialValue: [],
   });
+
+  /** `null` until this page's load succeeds: what the service held before may be partial. */
+  private readonly shares = toSignal(
+    this.shareService.loaded$.pipe(switchMap(() => this.shareService.shares$)),
+    { initialValue: null },
+  );
+  private readonly sharesError = toSignal(this.shareService.error$, { initialValue: null });
+  protected readonly sharesUnavailable = computed(
+    () => this.shares() === null && this.sharesError() !== null,
+  );
 
   protected readonly chartPeriod = signal<ChartPeriod>('12');
 
@@ -214,22 +230,36 @@ export class DashboardPage implements OnInit {
     };
   });
 
-  /** The id check keeps the previous wallet's list out while the next one is still loading. */
+  /** The owner's part; `null` while the shares are unknown. The id check keeps the previous
+   * wallet's list out while the next one is still loading. */
   protected readonly subsCurrentWalletSpent = computed(() => {
+    const shares = this.shares();
+    if (!shares) return null;
     const walletId = this.selectedWallet()?.id;
-    return this.expenses()
-      .filter((e) => e.walletId === walletId)
-      .reduce((sum, e) => sum + Number(e.cost), 0);
+    return expensesOwnerTotal(
+      this.expenses().filter((e) => e.walletId === walletId),
+      shares,
+    );
   });
 
-  protected readonly subsCurrentMonthAmount = computed(() =>
-    subscriptionsTotalForMonth(this.subscriptions(), this.currentMonthKey()),
-  );
+  /** The owner's part, computed as in the subscription page; `null` while shares are unknown. */
+  protected readonly subsCurrentMonthAmount = computed(() => {
+    const shares = this.shares();
+    if (!shares) return null;
+    const month = this.currentMonthKey();
+    return subscriptionsOwnerTotalForMonth(
+      this.subscriptions(),
+      month,
+      subscriptionOwnerRatios(shares, month),
+    );
+  });
 
   protected readonly subsSharePct = computed(() => {
-    const wallet = this.selectedWallet()?.budget ?? 0;
-    if (wallet <= 0) return '0.0';
-    return ((this.subsCurrentMonthAmount() / wallet) * 100).toFixed(1);
+    const amount = this.subsCurrentMonthAmount();
+    if (amount === null) return null;
+    const budget = this.selectedWallet()?.budget ?? 0;
+    if (budget <= 0) return '0.0';
+    return ((amount / budget) * 100).toFixed(1);
   });
 
   protected showSubsWalletTooltip(point: SubsWalletPoint): void {
@@ -500,6 +530,7 @@ export class DashboardPage implements OnInit {
   constructor() {
     this.subscriptionService.loadSubscriptions();
     this.expenseService.loadMine(this.chartPeriod());
+    this.shareService.loadAll();
 
     effect(() => {
       const walletId = this.selectedWallet()?.id ?? null;
